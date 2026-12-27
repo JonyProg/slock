@@ -58,23 +58,23 @@ def build_adaptive_foreground(src: Image.Image, canvas_size: int) -> Image.Image
     cropped = rgb.crop(bbox)
     cw, ch = cropped.size
 
-    # Android Adaptive Safe Zone = 66dp / 108dp ≈ 0.611 -> nutzen ~62% für starke Präsenz
-    target_dim = int(canvas_size * 0.62)
+    # Android Adaptive Safe Zone = 66dp / 108dp ≈ 0.611 -> 0.59 hält Glow sauber im sicheren Kreis
+    target_dim = int(canvas_size * 0.59)
     scale = target_dim / float(max(cw, ch))
     nw, nh = max(1, int(cw * scale)), max(1, int(ch * scale))
     resized = cropped.resize((nw, nh), Image.Resampling.LANCZOS)
 
-    # Luminanz-basierter sanfter Alpha-Auslauf für dunkle Ränder
+    # Luminanz-basierter sanfter Alpha-Auslauf für dunkle Ränder (kein Banding / keine Box-Kante)
     max_channel = Image.new("L", resized.size, 0)
     r_px, g_px, b_px = resized.split()
     px_r, px_g, px_b, px_m = r_px.load(), g_px.load(), b_px.load(), max_channel.load()
     for y in range(nh):
         for x in range(nw):
             lum = max(px_r[x, y], px_g[x, y], px_b[x, y])
-            if lum <= 8:
+            if lum <= 6:
                 px_m[x, y] = 0
-            elif lum < 24:
-                px_m[x, y] = int(((lum - 8) / 16.0) * 255)
+            elif lum < 28:
+                px_m[x, y] = int(((lum - 6) / 22.0) * 255)
             else:
                 px_m[x, y] = 255
 
@@ -124,6 +124,7 @@ def write_adaptive_xml(res_dir: Path) -> None:
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background" />
     <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
 </adaptive-icon>
 """
     (anydpi_dir / "ic_launcher.xml").write_text(xml_content, encoding="utf-8")

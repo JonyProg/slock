@@ -1,0 +1,15 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Android 13+ Themed Icon (Monochrome) inside the 66dp safe zone -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,28a26,26 0,1 1,0 52a26,26 0,1 1,0 -52"
+        android:strokeWidth="3.2"
+        android:strokeColor="#FFFFFF" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,41a7.5,7.5 0,0 1,4.8 13.3L61.2,65H46.8l2.4,-10.7A7.5,7.5 0,0 1,54 41z" />
+</vector>
