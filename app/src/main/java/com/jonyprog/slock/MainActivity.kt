@@ -67,6 +67,9 @@ class MainActivity : ComponentActivity() {
                     onRequestOverlayPermission = ::openOverlayPermissionSettings,
                     onStartBubble = ::startFloatingBubbleAndExit,
                     onStopOverlay = { OverlayService.stopOverlay(this) },
+                    onSelectLockTriggerMode = { mode ->
+                        updateConfig(configState.copy(lockTriggerMode = mode))
+                    },
                     onSelectUnlockMode = { mode ->
                         updateConfig(configState.copy(unlockMode = mode))
                     },

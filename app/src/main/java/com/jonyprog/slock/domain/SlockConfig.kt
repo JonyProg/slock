@@ -1,6 +1,7 @@
 package com.jonyprog.slock.domain
 
 data class SlockConfig(
+    val lockTriggerMode: LockTriggerMode = LockTriggerMode.MENU_TAP,
     val unlockMode: UnlockMode = UnlockMode.CHRONO_ECLIPSE,
     val dimOledScreen: Boolean = true,
     val showClock: Boolean = true,

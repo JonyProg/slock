@@ -6,6 +6,9 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.util.TypedValue
 import android.view.Gravity
@@ -16,23 +19,25 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import com.jonyprog.slock.R
+import com.jonyprog.slock.domain.LockTriggerMode
+import com.jonyprog.slock.domain.unlock.BubbleTapRouter
 import kotlin.math.abs
 
 /**
  * Ultra-lean pure Android View floating overlay bubble (no Compose overhead).
  * - Freely draggable anywhere on screen, saving its normalized position.
- * - Tapping toggles a compact action pill right next to the bubble:
- *     1) "Sperren"   -> activates the full-screen black OLED lock overlay
- *     2) "Schließen" -> closes the overlay and terminates the service cleanly
- *     3) Settings    -> opens sLock configuration screen
+ * - Supports configurable [LockTriggerMode] via [BubbleTapRouter]:
+ *     * MENU_TAP:        short tap opens the action pill (Sperren / Einstellungen / Schließen)
+ *     * SINGLE_TAP_LOCK: short tap locks immediately; long-press opens the action pill
+ *     * DOUBLE_TAP_LOCK: double tap locks immediately; single tap opens the action pill
  */
 class FloatingBubbleController(
     private val context: Context,
     private val windowManager: WindowManager,
     private val initialXFraction: Float,
     private val initialYFraction: Float,
+    private var lockTriggerMode: LockTriggerMode,
     private val onLockRequested: () -> Unit,
     private val onCloseRequested: () -> Unit,
     private val onSettingsRequested: () -> Unit,
@@ -40,10 +45,34 @@ class FloatingBubbleController(
 ) {
     private val bubbleSizePx = dp(52)
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val handler = Handler(Looper.getMainLooper())
+    private val tapRouter = BubbleTapRouter(doubleTapWindowMs = DOUBLE_TAP_WINDOW_MS)
+
     private var rootView: View? = null
     private var menuView: View? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private var isMenuOpen = false
+    private var longPressTriggered = false
+
+    private val longPressRunnable = Runnable {
+        longPressTriggered = true
+        if (tapRouter.onLongPress() == BubbleTapRouter.Action.OPEN_MENU) {
+            toggleMenu()
+        }
+    }
+
+    private val doubleTapTimeoutRunnable = Runnable {
+        val action = tapRouter.onDoubleTapTimeout(lockTriggerMode, SystemClock.uptimeMillis())
+        if (action == BubbleTapRouter.Action.OPEN_MENU) {
+            toggleMenu()
+        }
+    }
+
+    fun updateLockTriggerMode(mode: LockTriggerMode) {
+        lockTriggerMode = mode
+        handler.removeCallbacks(doubleTapTimeoutRunnable)
+        tapRouter.reset()
+    }
 
     fun attach() {
         if (rootView != null) return
@@ -77,6 +106,9 @@ class FloatingBubbleController(
     }
 
     fun detach() {
+        handler.removeCallbacks(longPressRunnable)
+        handler.removeCallbacks(doubleTapTimeoutRunnable)
+        tapRouter.reset()
         collapseMenu()
         val view = rootView
         rootView = null
@@ -126,6 +158,9 @@ class FloatingBubbleController(
                     startX = params.x
                     startY = params.y
                     isDragging = false
+                    longPressTriggered = false
+                    handler.removeCallbacks(longPressRunnable)
+                    handler.postDelayed(longPressRunnable, LONG_PRESS_MS)
                     true
                 }
 
@@ -134,6 +169,9 @@ class FloatingBubbleController(
                     val dy = event.rawY - downRawY
                     if (!isDragging && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
                         isDragging = true
+                        handler.removeCallbacks(longPressRunnable)
+                        handler.removeCallbacks(doubleTapTimeoutRunnable)
+                        tapRouter.reset()
                         if (isMenuOpen) collapseMenu()
                     }
                     if (isDragging) {
@@ -148,6 +186,7 @@ class FloatingBubbleController(
                 }
 
                 MotionEvent.ACTION_UP -> {
+                    handler.removeCallbacks(longPressRunnable)
                     if (isDragging) {
                         val (screenW, screenH) = screenSize()
                         val maxX = (screenW - bubbleSizePx).coerceAtLeast(1)
@@ -156,15 +195,36 @@ class FloatingBubbleController(
                             (params.x.toFloat() / maxX).coerceIn(0f, 1f),
                             (params.y.toFloat() / maxY).coerceIn(0f, 1f)
                         )
-                    } else {
+                    } else if (!longPressTriggered) {
                         view.performClick()
-                        toggleMenu()
+                        handleShortTap(SystemClock.uptimeMillis())
                     }
+                    true
+                }
+
+                MotionEvent.ACTION_CANCEL -> {
+                    handler.removeCallbacks(longPressRunnable)
                     true
                 }
 
                 else -> false
             }
+        }
+    }
+
+    private fun handleShortTap(nowMs: Long) {
+        when (tapRouter.onShortTap(lockTriggerMode, nowMs)) {
+            BubbleTapRouter.Action.OPEN_MENU -> toggleMenu()
+            BubbleTapRouter.Action.LOCK_NOW -> {
+                handler.removeCallbacks(doubleTapTimeoutRunnable)
+                collapseMenu()
+                onLockRequested()
+            }
+            BubbleTapRouter.Action.WAIT_FOR_DOUBLE_TAP -> {
+                handler.removeCallbacks(doubleTapTimeoutRunnable)
+                handler.postDelayed(doubleTapTimeoutRunnable, DOUBLE_TAP_WINDOW_MS)
+            }
+            BubbleTapRouter.Action.NONE -> Unit
         }
     }
 
@@ -342,4 +402,9 @@ class FloatingBubbleController(
             value,
             context.resources.displayMetrics
         ).toInt()
+
+    companion object {
+        private const val DOUBLE_TAP_WINDOW_MS = 320L
+        private const val LONG_PRESS_MS = 450L
+    }
 }

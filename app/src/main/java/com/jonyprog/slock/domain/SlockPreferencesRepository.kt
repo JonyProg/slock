@@ -6,9 +6,12 @@ class SlockPreferencesRepository(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun load(): SlockConfig {
+        val triggerName = prefs.getString(KEY_LOCK_TRIGGER_MODE, LockTriggerMode.MENU_TAP.name)
+        val triggerMode = LockTriggerMode.entries.firstOrNull { it.name == triggerName } ?: LockTriggerMode.MENU_TAP
         val modeName = prefs.getString(KEY_UNLOCK_MODE, UnlockMode.CHRONO_ECLIPSE.name)
         val mode = UnlockMode.entries.firstOrNull { it.name == modeName } ?: UnlockMode.CHRONO_ECLIPSE
         return SlockConfig(
+            lockTriggerMode = triggerMode,
             unlockMode = mode,
             dimOledScreen = prefs.getBoolean(KEY_DIM_OLED, true),
             showClock = prefs.getBoolean(KEY_SHOW_CLOCK, true),
@@ -21,6 +24,7 @@ class SlockPreferencesRepository(context: Context) {
 
     fun save(config: SlockConfig) {
         prefs.edit()
+            .putString(KEY_LOCK_TRIGGER_MODE, config.lockTriggerMode.name)
             .putString(KEY_UNLOCK_MODE, config.unlockMode.name)
             .putBoolean(KEY_DIM_OLED, config.dimOledScreen)
             .putBoolean(KEY_SHOW_CLOCK, config.showClock)
@@ -40,6 +44,7 @@ class SlockPreferencesRepository(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "slock_prefs"
+        private const val KEY_LOCK_TRIGGER_MODE = "lock_trigger_mode"
         private const val KEY_UNLOCK_MODE = "unlock_mode"
         private const val KEY_DIM_OLED = "dim_oled"
         private const val KEY_SHOW_CLOCK = "show_clock"

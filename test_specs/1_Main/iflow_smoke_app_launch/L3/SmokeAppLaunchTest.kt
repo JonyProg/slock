@@ -3,8 +3,10 @@ package com.jonyprog.slock
 import com.jonyprog.slock.domain.BurnInShiftCalculator
 import com.jonyprog.slock.domain.LockPhase
 import com.jonyprog.slock.domain.LockSessionState
+import com.jonyprog.slock.domain.LockTriggerMode
 import com.jonyprog.slock.domain.SlockConfig
 import com.jonyprog.slock.domain.UnlockMode
+import com.jonyprog.slock.domain.unlock.BubbleTapRouter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -73,8 +75,9 @@ class SmokeAppLaunchTest {
     }
 
     @Test
-    fun configDefaults_useChronoEclipseAndValidBubbleBounds() {
+    fun configDefaults_useMenuTapChronoEclipseAndValidBubbleBounds() {
         val cfg = SlockConfig()
+        assertEquals(LockTriggerMode.MENU_TAP, cfg.lockTriggerMode)
         assertEquals(UnlockMode.CHRONO_ECLIPSE, cfg.unlockMode)
         assertTrue(cfg.dimOledScreen)
         assertTrue(cfg.showClock)
@@ -101,5 +104,62 @@ class SmokeAppLaunchTest {
         val t0 = BurnInShiftCalculator.offsetDpForMinute(0L)
         val t10 = BurnInShiftCalculator.offsetDpForMinute(10L)
         assertNotEquals(t0, t10)
+    }
+
+    // --- BubbleTapRouter (Sperrmethode) ---
+
+    @Test
+    fun bubbleTapRouter_menuTapAlwaysOpensMenu() {
+        val router = BubbleTapRouter()
+        assertEquals(BubbleTapRouter.Action.OPEN_MENU, router.onShortTap(LockTriggerMode.MENU_TAP, 0L))
+        assertEquals(BubbleTapRouter.Action.OPEN_MENU, router.onLongPress())
+    }
+
+    @Test
+    fun bubbleTapRouter_singleTapLocksAndLongPressOpensMenu() {
+        val router = BubbleTapRouter()
+        assertEquals(BubbleTapRouter.Action.LOCK_NOW, router.onShortTap(LockTriggerMode.SINGLE_TAP_LOCK, 0L))
+        assertEquals(BubbleTapRouter.Action.OPEN_MENU, router.onLongPress())
+    }
+
+    @Test
+    fun bubbleTapRouter_doubleTapLocksWithinWindow() {
+        val router = BubbleTapRouter(doubleTapWindowMs = 320L)
+        assertEquals(
+            BubbleTapRouter.Action.WAIT_FOR_DOUBLE_TAP,
+            router.onShortTap(LockTriggerMode.DOUBLE_TAP_LOCK, 100L)
+        )
+        assertEquals(
+            BubbleTapRouter.Action.LOCK_NOW,
+            router.onShortTap(LockTriggerMode.DOUBLE_TAP_LOCK, 350L)
+        )
+    }
+
+    @Test
+    fun bubbleTapRouter_singleTapTimeoutOpensMenuInDoubleTapMode() {
+        val router = BubbleTapRouter(doubleTapWindowMs = 320L)
+        assertEquals(
+            BubbleTapRouter.Action.WAIT_FOR_DOUBLE_TAP,
+            router.onShortTap(LockTriggerMode.DOUBLE_TAP_LOCK, 100L)
+        )
+        assertEquals(
+            BubbleTapRouter.Action.NONE,
+            router.onDoubleTapTimeout(LockTriggerMode.DOUBLE_TAP_LOCK, 250L)
+        )
+        assertEquals(
+            BubbleTapRouter.Action.OPEN_MENU,
+            router.onDoubleTapTimeout(LockTriggerMode.DOUBLE_TAP_LOCK, 430L)
+        )
+    }
+
+    @Test
+    fun bubbleTapRouter_longPressCancelsPendingDoubleTapAndOpensMenu() {
+        val router = BubbleTapRouter(doubleTapWindowMs = 320L)
+        router.onShortTap(LockTriggerMode.DOUBLE_TAP_LOCK, 100L)
+        assertEquals(BubbleTapRouter.Action.OPEN_MENU, router.onLongPress())
+        assertEquals(
+            BubbleTapRouter.Action.NONE,
+            router.onDoubleTapTimeout(LockTriggerMode.DOUBLE_TAP_LOCK, 500L)
+        )
     }
 }

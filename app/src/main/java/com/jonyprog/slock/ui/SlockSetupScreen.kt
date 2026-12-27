@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.jonyprog.slock.R
+import com.jonyprog.slock.domain.LockTriggerMode
 import com.jonyprog.slock.domain.OverlayServiceState
 import com.jonyprog.slock.domain.SlockConfig
 import com.jonyprog.slock.domain.UnlockMode
@@ -62,6 +63,7 @@ fun SlockSetupScreen(
     onRequestOverlayPermission: () -> Unit,
     onStartBubble: () -> Unit,
     onStopOverlay: () -> Unit,
+    onSelectLockTriggerMode: (LockTriggerMode) -> Unit,
     onSelectUnlockMode: (UnlockMode) -> Unit,
     onToggleDimOled: (Boolean) -> Unit,
     onToggleShowClock: (Boolean) -> Unit,
@@ -95,7 +97,24 @@ fun SlockSetupScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Entsperr-Mechanismus",
+                    text = "Sperrmethode",
+                    color = SlockColors.TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 2.dp)
+                )
+                LockTriggerMode.entries.forEach { mode ->
+                    LockTriggerModeCard(
+                        mode = mode,
+                        selected = config.lockTriggerMode == mode,
+                        onSelect = { onSelectLockTriggerMode(mode) }
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Entsperrmethode",
                     color = SlockColors.TextPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -355,6 +374,67 @@ private fun PermissionAndLaunchCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LockTriggerModeCard(
+    mode: LockTriggerMode,
+    selected: Boolean,
+    onSelect: () -> Unit
+) {
+    Surface(
+        color = if (selected) SlockColors.SurfaceElevated else SlockColors.SurfaceCard,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) SlockColors.ActiveBorder else SlockColors.HairlineBorder
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .testTag("lock_trigger_${mode.name.lowercase()}")
+            .semantics(mergeDescendants = true) {
+                contentDescription = "${mode.title}${if (selected) " ausgewählt" else ""}"
+                role = Role.RadioButton
+            }
+            .clickable(onClick = onSelect)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = mode.title,
+                    color = SlockColors.TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Surface(
+                    color = if (selected) SlockColors.AccentCyan.copy(alpha = 0.16f) else SlockColors.ObsidianBg,
+                    shape = RoundedCornerShape(999.dp)
+                ) {
+                    Text(
+                        text = if (selected) "Aktiv" else mode.badge,
+                        color = if (selected) SlockColors.AccentCyan else SlockColors.TextSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
+                }
+            }
+            Text(
+                text = mode.shortDescription,
+                color = SlockColors.TextSecondary,
+                fontSize = 13.sp,
+                lineHeight = 18.sp
+            )
         }
     }
 }

@@ -78,6 +78,7 @@ class OverlayService : Service() {
 
             ACTION_RELOAD_CONFIG -> {
                 config = prefsRepo.load()
+                bubbleController?.updateLockTriggerMode(config.lockTriggerMode)
                 lockView?.updateConfig(config)
             }
 
@@ -112,6 +113,7 @@ class OverlayService : Service() {
                 windowManager = windowManager,
                 initialXFraction = config.bubbleXFraction,
                 initialYFraction = config.bubbleYFraction,
+                lockTriggerMode = config.lockTriggerMode,
                 onLockRequested = {
                     if (Settings.canDrawOverlays(this)) {
                         promoteToForeground(buildNotification(OverlayServiceState.BLACK_LOCK))
