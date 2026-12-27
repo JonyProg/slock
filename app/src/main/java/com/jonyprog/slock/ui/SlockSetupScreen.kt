@@ -60,12 +60,10 @@ fun SlockSetupScreen(
     config: SlockConfig,
     hasOverlayPermission: Boolean,
     hasNotificationListenerAccess: Boolean,
-    hasYouTubeSkipAccess: Boolean,
     overlayState: OverlayServiceState,
     showPracticeModal: Boolean,
     onRequestOverlayPermission: () -> Unit,
     onRequestNotificationListenerAccess: () -> Unit,
-    onRequestYouTubeSkipAccess: () -> Unit,
     onStartBubble: () -> Unit,
     onStopOverlay: () -> Unit,
     onSelectLockTriggerMode: (LockTriggerMode) -> Unit,
@@ -74,7 +72,6 @@ fun SlockSetupScreen(
     onToggleShowClock: (Boolean) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
     onToggleElRhinoTimer: (Boolean) -> Unit,
-    onToggleYouTubeAdSkip: (Boolean) -> Unit,
     onOpenPractice: () -> Unit,
     onClosePractice: () -> Unit
 ) {
@@ -172,13 +169,9 @@ fun SlockSetupScreen(
                 SectionLabel("LIVE-MODULE IM SPERRMODUS")
                 LiveModulesCard(
                     enableElRhinoTimer = config.enableElRhinoTimer,
-                    enableYouTubeAdSkip = config.enableYouTubeAdSkip,
                     hasNotificationListenerAccess = hasNotificationListenerAccess,
-                    hasYouTubeSkipAccess = hasYouTubeSkipAccess,
                     onToggleElRhinoTimer = onToggleElRhinoTimer,
-                    onToggleYouTubeAdSkip = onToggleYouTubeAdSkip,
-                    onRequestNotificationListenerAccess = onRequestNotificationListenerAccess,
-                    onRequestYouTubeSkipAccess = onRequestYouTubeSkipAccess
+                    onRequestNotificationListenerAccess = onRequestNotificationListenerAccess
                 )
             }
 
@@ -527,13 +520,9 @@ private fun SettingsGroupCard(
 @Composable
 private fun LiveModulesCard(
     enableElRhinoTimer: Boolean,
-    enableYouTubeAdSkip: Boolean,
     hasNotificationListenerAccess: Boolean,
-    hasYouTubeSkipAccess: Boolean,
     onToggleElRhinoTimer: (Boolean) -> Unit,
-    onToggleYouTubeAdSkip: (Boolean) -> Unit,
-    onRequestNotificationListenerAccess: () -> Unit,
-    onRequestYouTubeSkipAccess: () -> Unit
+    onRequestNotificationListenerAccess: () -> Unit
 ) {
     Surface(
         color = SlockColors.SurfaceCard,
@@ -544,22 +533,12 @@ private fun LiveModulesCard(
         Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
             LiveModuleRow(
                 title = "El Rhino Satzpause",
-                subtitle = "Zeigt den Live-Countdown oben auf dem Sperrbildschirm",
+                subtitle = "Live-Countdown inkl. negativer Überzeit (-00:01, …) oben auf dem Sperrbildschirm",
                 checked = enableElRhinoTimer,
                 permissionGranted = hasNotificationListenerAccess,
                 tag = "live_module_el_rhino",
                 onCheckedChange = onToggleElRhinoTimer,
                 onGrantClick = onRequestNotificationListenerAccess
-            )
-            HorizontalDivider(thickness = 0.5.dp, color = SlockColors.HairlineBorder)
-            LiveModuleRow(
-                title = "YouTube-Werbung überspringen",
-                subtitle = "Zeigt unten eine Pill, nur solange Werbung überspringbar ist",
-                checked = enableYouTubeAdSkip,
-                permissionGranted = hasYouTubeSkipAccess,
-                tag = "live_module_youtube_skip",
-                onCheckedChange = onToggleYouTubeAdSkip,
-                onGrantClick = onRequestYouTubeSkipAccess
             )
         }
     }

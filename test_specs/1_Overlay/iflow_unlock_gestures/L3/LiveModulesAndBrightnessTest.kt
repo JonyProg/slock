@@ -2,8 +2,6 @@ package com.jonyprog.slock
 
 import com.jonyprog.slock.domain.AdaptiveBrightnessCalculator
 import com.jonyprog.slock.domain.integration.ElRhinoRestTimerParser
-import com.jonyprog.slock.domain.integration.YouTubeAdStatus
-import com.jonyprog.slock.domain.integration.YouTubeSkipNodeMatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -12,8 +10,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * L3 unit tests for Adaptive Lux Brightness, El Rhino Satzpause parser,
- * and YouTube Skip-Ad accessibility node matcher.
+ * L3 unit tests for Adaptive Lux Brightness and El Rhino Satzpause parser
+ * (including seamless negative overtime counting after 00:00).
  */
 class LiveModulesAndBrightnessTest {
 
@@ -80,91 +78,63 @@ class LiveModulesAndBrightnessTest {
         assertFalse(snap!!.isExpired)
         assertEquals(90, snap.initialDurationSec)
         assertEquals(90, ElRhinoRestTimerParser.remainingSeconds(snap, now))
+        assertEquals(90, ElRhinoRestTimerParser.signedRemainingSeconds(snap, now))
         assertEquals("01:30", ElRhinoRestTimerParser.formatCountdown(90))
         assertEquals("00:09", ElRhinoRestTimerParser.formatCountdown(9))
+        assertEquals("00:00", ElRhinoRestTimerParser.formatCountdown(0))
         assertEquals(0.5f, ElRhinoRestTimerParser.progressFraction(snap, now + 45_000L), 0.02f)
     }
 
     @Test
-    fun elRhinoParser_handlesExpiredNotificationAndAutoHideWindow() {
-        val now = 2_000_000L
+    fun elRhinoParser_countsNegativeOvertimeContinuouslyAfterExpiry() {
+        val endMs = 2_000_000L
+        val active = ElRhinoRestTimerParser.parseActiveNotification(
+            packageName = ElRhinoRestTimerParser.EL_RHINO_PACKAGE,
+            notificationId = ElRhinoRestTimerParser.TIMER_NOTIFICATION_ID,
+            channelId = ElRhinoRestTimerParser.TIMER_CHANNEL_ID,
+            endTimeEpochMs = endMs,
+            title = "Satzpause",
+            nowEpochMs = endMs - 60_000L
+        )!!
+
+        // Alert notification (998) posted 5s after expiry preserves original endTimeEpochMs!
         val expired = ElRhinoRestTimerParser.parseActiveNotification(
             packageName = ElRhinoRestTimerParser.EL_RHINO_PACKAGE,
             notificationId = ElRhinoRestTimerParser.EXPIRED_ALERT_ID,
             channelId = ElRhinoRestTimerParser.ALERT_CHANNEL_ID,
-            endTimeEpochMs = now,
+            endTimeEpochMs = endMs + 5_000L,
             title = "Pause beendet",
-            nowEpochMs = now
-        )
-        assertNotNull(expired)
-        assertTrue(expired!!.isExpired)
-        assertEquals("BEREIT", expired.label)
-        assertFalse(ElRhinoRestTimerParser.shouldHideExpired(expired, now + 3_000L, holdMs = 6_000L))
-        assertTrue(ElRhinoRestTimerParser.shouldHideExpired(expired, now + 6_500L, holdMs = 6_000L))
-    }
+            nowEpochMs = endMs + 5_000L,
+            previous = active
+        )!!
 
-    // --- YouTubeSkipNodeMatcher ---
-
-    @Test
-    fun youtubeMatcher_recognizesGermanAndEnglishSkipButtons() {
-        assertEquals(
-            YouTubeAdStatus.SKIPPABLE,
-            YouTubeSkipNodeMatcher.classifyNode(
-                resourceId = null,
-                text = "Werbung überspringen",
-                contentDescription = null,
-                isClickable = true
-            )
-        )
-        assertEquals(
-            YouTubeAdStatus.SKIPPABLE,
-            YouTubeSkipNodeMatcher.classifyNode(
-                resourceId = null,
-                text = "Überspringen",
-                contentDescription = null,
-                isClickable = true
-            )
-        )
-        assertEquals(
-            YouTubeAdStatus.SKIPPABLE,
-            YouTubeSkipNodeMatcher.classifyNode(
-                resourceId = "com.google.android.youtube:id/skip_ad_button",
-                text = null,
-                contentDescription = "Skip ad",
-                isClickable = true
-            )
-        )
+        assertTrue(expired.isExpired)
+        assertEquals(endMs, expired.endTimeEpochMs)
+        assertEquals(0, ElRhinoRestTimerParser.signedRemainingSeconds(expired, endMs))
+        assertEquals(-1, ElRhinoRestTimerParser.signedRemainingSeconds(expired, endMs + 1_200L))
+        assertEquals(-45, ElRhinoRestTimerParser.signedRemainingSeconds(expired, endMs + 45_500L))
+        assertEquals(-72, ElRhinoRestTimerParser.signedRemainingSeconds(expired, endMs + 72_100L))
+        assertEquals("-00:01", ElRhinoRestTimerParser.formatCountdown(-1))
+        assertEquals("-00:45", ElRhinoRestTimerParser.formatCountdown(-45))
+        assertEquals("-01:12", ElRhinoRestTimerParser.formatCountdown(-72))
+        assertFalse(ElRhinoRestTimerParser.shouldHideExpired(expired, endMs + 120_000L))
+        assertTrue(ElRhinoRestTimerParser.shouldHideExpired(expired, endMs + 31L * 60L * 1_000L))
     }
 
     @Test
-    fun youtubeMatcher_extractsCountdownAndDoesNotMarkSkippableEarly() {
-        val statusDe = YouTubeSkipNodeMatcher.classifyNode(
-            resourceId = "com.google.android.youtube:id/skip_ad_button_text",
-            text = "Überspringen in 4",
-            contentDescription = null,
-            isClickable = false
-        )
-        assertEquals(YouTubeAdStatus.COUNTDOWN(4), statusDe)
+    fun elRhinoParser_distinguishesEarlyCancelFromNormalExpiry() {
+        val endMs = 5_000_000L
+        val active = ElRhinoRestTimerParser.parseActiveNotification(
+            packageName = ElRhinoRestTimerParser.EL_RHINO_PACKAGE,
+            notificationId = ElRhinoRestTimerParser.TIMER_NOTIFICATION_ID,
+            channelId = ElRhinoRestTimerParser.TIMER_CHANNEL_ID,
+            endTimeEpochMs = endMs,
+            title = "Satzpause",
+            nowEpochMs = endMs - 60_000L
+        )!!
 
-        val statusEn = YouTubeSkipNodeMatcher.classifyNode(
-            resourceId = null,
-            text = "Skip in 3",
-            contentDescription = null,
-            isClickable = false
-        )
-        assertEquals(YouTubeAdStatus.COUNTDOWN(3), statusEn)
-    }
-
-    @Test
-    fun youtubeMatcher_ignoresNormalVideoTitles() {
-        assertEquals(
-            YouTubeAdStatus.NONE,
-            YouTubeSkipNodeMatcher.classifyNode(
-                resourceId = "com.google.android.youtube:id/title",
-                text = "Bankdrücken Technik Tutorial 10 Minuten",
-                contentDescription = null,
-                isClickable = true
-            )
-        )
+        assertTrue(ElRhinoRestTimerParser.isEarlyCancel(active, endMs - 20_000L))
+        assertFalse(ElRhinoRestTimerParser.isEarlyCancel(active, endMs - 500L))
+        assertFalse(ElRhinoRestTimerParser.isEarlyCancel(active, endMs + 1_000L))
     }
 }

@@ -9,7 +9,8 @@ import com.jonyprog.slock.domain.integration.ElRhinoRestTimerParser
 /**
  * Strictly scoped NotificationListenerService:
  * ignores every app except El Rhino ("com.jonyprog.gymdata") and extracts only
- * the active Satzpause countdown timestamp and expired signal.
+ * the active Satzpause countdown timestamp — continuing seamlessly into negative
+ * overtime after expiry until dismissed or a new timer starts.
  */
 class SlockNotificationListenerService : NotificationListenerService() {
 
@@ -29,11 +30,29 @@ class SlockNotificationListenerService : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (sbn == null || !ElRhinoRestTimerParser.isElRhinoPackage(sbn.packageName)) return
-        val current = LiveModulesBridge.restTimerState.value
         val channelId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) sbn.notification.channelId else null
+
+        // User or El Rhino dismissed the expired alert -> hide timer
+        if (sbn.id == ElRhinoRestTimerParser.EXPIRED_ALERT_ID || channelId == ElRhinoRestTimerParser.ALERT_CHANNEL_ID) {
+            LiveModulesBridge.updateRestTimer(null)
+            return
+        }
+
         if (sbn.id == ElRhinoRestTimerParser.TIMER_NOTIFICATION_ID || channelId == ElRhinoRestTimerParser.TIMER_CHANNEL_ID) {
-            if (current != null && !current.isExpired) {
+            val current = LiveModulesBridge.restTimerState.value ?: return
+            val now = System.currentTimeMillis()
+            if (ElRhinoRestTimerParser.isEarlyCancel(current, now)) {
+                // Manually cancelled/paused before expiry
                 LiveModulesBridge.updateRestTimer(null)
+            } else {
+                // Normal expiry handoff -> preserve endTimeEpochMs so sLock counts negative overtime!
+                LiveModulesBridge.updateRestTimer(
+                    current.copy(
+                        isExpired = true,
+                        label = "ÜBERZEIT",
+                        expiredAtEpochMs = current.expiredAtEpochMs ?: current.endTimeEpochMs
+                    )
+                )
             }
         }
     }

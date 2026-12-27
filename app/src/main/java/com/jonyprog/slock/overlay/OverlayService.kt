@@ -163,7 +163,6 @@ class OverlayService : Service() {
             context = this,
             config = config,
             practiceMode = false,
-            onSkipYouTubeAd = { LiveModulesBridge.requestSkipYouTubeAd() },
             onAdaptiveBrightnessChanged = { brightness ->
                 val activeView = lockView
                 val activeParams = lockLayoutParams
@@ -178,24 +177,35 @@ class OverlayService : Service() {
             }
         )
 
+        // Full edge-to-edge coverage (including cutout & system bar insets) plus solid black dim
+        // behind the overlay so YouTube video frames or subtitles cannot bleed through.
+        @Suppress("DEPRECATION")
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             } else {
-                @Suppress("DEPRECATION")
                 WindowManager.LayoutParams.TYPE_PHONE
             },
             WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS,
+                WindowManager.LayoutParams.FLAG_FULLSCREEN or
+                WindowManager.LayoutParams.FLAG_DIM_BEHIND,
             PixelFormat.OPAQUE
         ).apply {
             gravity = Gravity.TOP or Gravity.START
+            alpha = 1.0f
+            dimAmount = 1.0f
             screenBrightness = if (config.dimOledScreen) 0.28f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                fitInsetsTypes = 0
+                fitInsetsSides = 0
+                isFitInsetsIgnoringVisibility = true
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
@@ -217,15 +227,8 @@ class OverlayService : Service() {
     private fun startObservingLiveModules(target: BlackLockOverlayView) {
         liveModulesJob?.cancel()
         liveModulesJob = serviceScope.launch {
-            launch {
-                LiveModulesBridge.restTimerState.collect { snap ->
-                    target.updateRestTimer(snap)
-                }
-            }
-            launch {
-                LiveModulesBridge.youTubeAdState.collect { status ->
-                    target.updateYouTubeAdState(status)
-                }
+            LiveModulesBridge.restTimerState.collect { snap ->
+                target.updateRestTimer(snap)
             }
         }
     }

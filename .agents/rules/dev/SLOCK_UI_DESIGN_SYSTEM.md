@@ -28,6 +28,7 @@
 | `AccentCyanDeep` | `#0EA5E9` | Gradient-Ende für primäre Aktionen |
 | `AccentIndigo` | `#6366F1` | Sekundärer Gradient-Akzent |
 | `WarnAmber` | `#F59E0B` | Letzte 10 s der El-Rhino-Satzpause |
+| `OvertimeRose` | `#FB7185` | Negative Überzeit nach Ablauf der El-Rhino-Satzpause |
 | `DangerRed` | `#EF4444` | Beenden / Schließen |
 | `SuccessMint` | `#34D399` | Erteilte Berechtigung / Satzpause beendet |
 
@@ -40,9 +41,9 @@
 ---
 
 ## 4. Sperrbildschirm-Zonen & Adaptive Helligkeit
-- `13% – 22%`: **El Rhino Satzpause-Kapsel** (`46dp`, Mini-Ring + `22sp tnum` + `PAUSE`/`BEREIT`, passiv).
+- `13% – 22%`: **El Rhino Satzpause-Kapsel** (`46dp`, Mini-Ring + `21sp tnum` + `PAUSE`/`BEREIT`/`ÜBERZEIT`, zählt nach `00:00` nahtlos negativ weiter z. B. `-00:15` in Coral-Rose `#FB7185`, passiv).
 - `26% – 66%`: **Pixel-10-Uhr** (`118sp`, `tnum`, `sans-serif-light` / Weight 250, `10dp` Row-Gap, Burn-In-Drift, Eclipse-Orbit mit Dual-Stroke-Glow).
-- `79% – 90%`: **YouTube „Werbung überspringen“-Pill** (`48dp`, nur sichtbar bei erkannter überspringbarer Werbung bzw. Countdown).
+- `66% – 100%`: Reines `#000000` (Edge-to-Edge inkl. Systemleisten & Display-Cutout).
 - **Adaptive Lux-Kurve (`Sensor.TYPE_LIGHT`):**
   - `< 5 lux` (Nacht): Helligkeit `0.05`, Uhr-Alpha `120`
   - `5 – 40 lux` (Gedimmt): Helligkeit `0.14`, Uhr-Alpha `172`

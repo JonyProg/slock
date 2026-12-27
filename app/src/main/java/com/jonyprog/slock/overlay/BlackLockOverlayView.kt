@@ -6,7 +6,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -32,7 +31,6 @@ import com.jonyprog.slock.domain.SlockConfig
 import com.jonyprog.slock.domain.UnlockMode
 import com.jonyprog.slock.domain.integration.ElRhinoRestTimerParser
 import com.jonyprog.slock.domain.integration.RestTimerSnapshot
-import com.jonyprog.slock.domain.integration.YouTubeAdStatus
 import com.jonyprog.slock.domain.unlock.ChronoEclipseDetector
 import com.jonyprog.slock.domain.unlock.HourToMinuteHoldDetector
 import com.jonyprog.slock.domain.unlock.PointF2
@@ -47,12 +45,11 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Pure lightweight Android View for the OLED black lockscreen.
+ * Pure lightweight Android View for the solid #000000 OLED lockscreen.
  * Features:
  * - Adaptive ambient light brightness & legibility (Sensor.TYPE_LIGHT)
  * - Stacked Pixel-10 clock with tabular numerals & burn-in drift
- * - Top capsule: Live El Rhino ("com.jonyprog.gymdata") Satzpause countdown
- * - Bottom pill: Contextual YouTube "Werbung überspringen" button
+ * - Top capsule: Live El Rhino ("com.jonyprog.gymdata") Satzpause incl. negative overtime
  * - Dual-stroke Eclipse Orbit glow & crisp haptics for all 3 unlock modes
  */
 @SuppressLint("ViewConstructor")
@@ -60,7 +57,6 @@ class BlackLockOverlayView(
     context: Context,
     private var config: SlockConfig,
     private val practiceMode: Boolean = false,
-    private val onSkipYouTubeAd: () -> Boolean = { false },
     private val onAdaptiveBrightnessChanged: (Float) -> Unit = {},
     private val onUnlocked: () -> Unit
 ) : View(context), SensorEventListener {
@@ -84,10 +80,6 @@ class BlackLockOverlayView(
     private var lastDispatchedBrightness = -2f
 
     private var restTimerSnapshot: RestTimerSnapshot? = null
-    private var youTubeAdStatus: YouTubeAdStatus = YouTubeAdStatus.NONE
-    private var skipButtonRect = RectF()
-    private var skipButtonPressed = false
-
     private var rippleCenter: PointF2? = null
     private var rippleStartedAtMs: Long = -1L
 
@@ -100,7 +92,6 @@ class BlackLockOverlayView(
     private var minuteBaselineY = 0f
     private var dateBaselineY = 0f
     private var topCapsuleCenterY = 0f
-    private var bottomSkipCenterY = 0f
     private var shiftXPx = 0f
     private var shiftYPx = 0f
 
@@ -174,6 +165,9 @@ class BlackLockOverlayView(
         strokeWidth = dp(2.4f)
         strokeCap = Paint.Cap.ROUND
     }
+    private val capsuleDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
     private val capsuleTimePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.LEFT
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -187,28 +181,6 @@ class BlackLockOverlayView(
         textSize = sp(10.5f)
     }
 
-    // Bottom YouTube skip pill paints
-    private val skipFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-    }
-    private val skipBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = dp(1.25f)
-    }
-    private val skipGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = dp(4.5f)
-        color = Color.parseColor("#1F38BDF8")
-    }
-    private val skipIconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-    }
-    private val skipTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.LEFT
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        textSize = sp(14f)
-    }
-    private val skipIconPath = Path()
     private val arcBounds = RectF()
     private val capsuleRect = RectF()
 
@@ -262,6 +234,7 @@ class BlackLockOverlayView(
     }
 
     init {
+        setBackgroundColor(Color.BLACK)
         isFocusable = true
         isFocusableInTouchMode = true
         contentDescription = "sLock Sperrbildschirm aktiv"
@@ -286,16 +259,6 @@ class BlackLockOverlayView(
         handler.post(clockRefreshRunnable)
     }
 
-    fun updateYouTubeAdState(status: YouTubeAdStatus) {
-        if (youTubeAdStatus == status) return
-        youTubeAdStatus = status
-        skipButtonPressed = false
-        if (status == YouTubeAdStatus.NONE) {
-            skipButtonRect.setEmpty()
-        }
-        invalidate()
-    }
-
     fun resetDetectors() {
         unlockedAlready = false
         chronoDetector.reset()
@@ -304,7 +267,6 @@ class BlackLockOverlayView(
         volumeDetector.reset()
         rippleCenter = null
         rippleStartedAtMs = -1L
-        skipButtonPressed = false
         invalidate()
     }
 
@@ -313,7 +275,7 @@ class BlackLockOverlayView(
             return AdaptiveBrightnessCalculator.fixedLevels()
         }
         return smoothedLux?.let { AdaptiveBrightnessCalculator.levelsForLux(it) }
-            ?: AdaptiveBrightnessCalculator.levelsForLux(120f) // sensible gym default until first lux event
+            ?: AdaptiveBrightnessCalculator.levelsForLux(120f)
     }
 
     private fun applyDisplayLevels(levels: AdaptiveDisplayLevels, notifyWindow: Boolean) {
@@ -408,7 +370,6 @@ class BlackLockOverlayView(
         clockCenterX = (w / 2f) + shiftXPx
         val clockMiddleY = (h * 0.46f) + shiftYPx
         topCapsuleCenterY = (h * 0.165f) + shiftYPx
-        bottomSkipCenterY = (h * 0.845f) + shiftYPx * 0.5f
 
         val rowGap = dp(10f)
         hourBaselineY = clockMiddleY - rowGap / 2f
@@ -449,7 +410,7 @@ class BlackLockOverlayView(
         canvas.drawColor(Color.BLACK)
         val nowMs = System.currentTimeMillis()
 
-        // 1. Top Zone: El Rhino Satzpause capsule (only when active/recently expired)
+        // 1. Top Zone: El Rhino Satzpause capsule (positive countdown & negative overtime)
         if (config.enableElRhinoTimer && hasVisibleTimer(nowMs)) {
             drawElRhinoCapsule(canvas, restTimerSnapshot!!, nowMs)
         }
@@ -469,14 +430,7 @@ class BlackLockOverlayView(
             UnlockMode.HOUR_TO_MINUTE_HOLD -> drawHourBridgeOverlay(canvas)
         }
 
-        // 4. Bottom Zone: YouTube Skip-Ad pill (only when ad detected)
-        if (config.enableYouTubeAdSkip && !practiceMode && youTubeAdStatus != YouTubeAdStatus.NONE) {
-            drawYouTubeSkipPill(canvas, youTubeAdStatus)
-        } else {
-            skipButtonRect.setEmpty()
-        }
-
-        // 5. Practice hint
+        // 4. Practice hint
         if (practiceMode) {
             canvas.drawText(
                 config.unlockMode.gestureHint,
@@ -493,25 +447,32 @@ class BlackLockOverlayView(
     }
 
     private fun drawElRhinoCapsule(canvas: Canvas, snap: RestTimerSnapshot, nowMs: Long) {
-        val remSec = ElRhinoRestTimerParser.remainingSeconds(snap, nowMs)
-        val isExpired = snap.isExpired || remSec <= 0
-        val isUrgent = !isExpired && remSec <= 10
+        val signedSec = ElRhinoRestTimerParser.signedRemainingSeconds(snap, nowMs)
+        val isOvertime = signedSec < 0
+        val isAtZero = signedSec == 0
+        val isUrgent = signedSec in 1..10
         val progress = ElRhinoRestTimerParser.progressFraction(snap, nowMs)
         val modAlpha = currentLevels.moduleAlpha
 
         val accentColor = when {
-            isExpired -> Color.argb(modAlpha, 52, 211, 153)   // SuccessMint
-            isUrgent -> Color.argb(modAlpha, 245, 158, 11)    // WarnAmber
-            else -> Color.argb(modAlpha, 56, 189, 248)        // AccentCyan
+            isOvertime -> Color.argb(modAlpha, 251, 113, 133)  // OvertimeRose #FB7185
+            isAtZero -> Color.argb(modAlpha, 52, 211, 153)     // SuccessMint #34D399
+            isUrgent -> Color.argb(modAlpha, 245, 158, 11)     // WarnAmber #F59E0B
+            else -> Color.argb(modAlpha, 56, 189, 248)         // AccentCyan #38BDF8
         }
         val borderColor = when {
-            isExpired -> Color.argb((modAlpha * 0.55f).toInt(), 52, 211, 153)
+            isOvertime -> Color.argb((modAlpha * 0.52f).toInt(), 251, 113, 133)
+            isAtZero -> Color.argb((modAlpha * 0.55f).toInt(), 52, 211, 153)
             isUrgent -> Color.argb((modAlpha * 0.50f).toInt(), 245, 158, 11)
             else -> Color.argb((modAlpha * 0.30f).toInt(), 56, 189, 248)
         }
 
-        val timeText = if (isExpired) "00:00" else ElRhinoRestTimerParser.formatCountdown(remSec)
-        val tagText = if (isExpired) "BEREIT" else "PAUSE"
+        val timeText = ElRhinoRestTimerParser.formatCountdown(signedSec)
+        val tagText = when {
+            isOvertime -> "ÜBERZEIT"
+            isAtZero -> "BEREIT"
+            else -> "PAUSE"
+        }
 
         val timeW = capsuleTimePaint.measureText(timeText)
         val tagW = capsuleTagPaint.measureText(tagText)
@@ -519,7 +480,7 @@ class BlackLockOverlayView(
         val gap1 = dp(10f)
         val gap2 = dp(10f)
         val padH = dp(18f)
-        val capsuleW = maxOf(dp(168f), padH * 2f + ringDia + gap1 + timeW + gap2 + tagW)
+        val capsuleW = maxOf(dp(176f), padH * 2f + ringDia + gap1 + timeW + gap2 + tagW)
         val capsuleH = dp(46f)
         val radius = capsuleH / 2f
 
@@ -541,120 +502,32 @@ class BlackLockOverlayView(
         val ringR = dp(8.5f)
         canvas.drawCircle(ringCx, ringCy, ringR, capsuleRingTrackPaint)
         capsuleRingProgressPaint.color = accentColor
-        if (isExpired) {
+        if (isOvertime || isAtZero) {
             canvas.drawCircle(ringCx, ringCy, ringR, capsuleRingProgressPaint)
         } else {
             arcBounds.set(ringCx - ringR, ringCy - ringR, ringCx + ringR, ringCy + ringR)
             canvas.drawArc(arcBounds, -90f, 360f * progress, false, capsuleRingProgressPaint)
         }
-        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColor }
-        canvas.drawCircle(ringCx, ringCy, dp(2.2f), dotPaint)
+        capsuleDotPaint.color = accentColor
+        canvas.drawCircle(ringCx, ringCy, dp(2.2f), capsuleDotPaint)
 
-        // Countdown text (tabular numerals)
+        // Signed countdown text (tabular numerals: "01:24", "00:00", "-00:15")
         val timeX = contentStartX + ringDia + gap1
         val timeFm = capsuleTimePaint.fontMetrics
         val timeBaseY = topCapsuleCenterY - (timeFm.ascent + timeFm.descent) / 2f
-        capsuleTimePaint.color = Color.argb(modAlpha, 237, 242, 250)
+        capsuleTimePaint.color = if (isOvertime) accentColor else Color.argb(modAlpha, 237, 242, 250)
         canvas.drawText(timeText, timeX, timeBaseY, capsuleTimePaint)
 
-        // Status tag ("PAUSE" / "BEREIT")
+        // Status tag ("PAUSE" / "BEREIT" / "ÜBERZEIT")
         val tagX = timeX + timeW + gap2
         val tagFm = capsuleTagPaint.fontMetrics
         val tagBaseY = topCapsuleCenterY - (tagFm.ascent + tagFm.descent) / 2f
-        capsuleTagPaint.color = if (isExpired) accentColor else Color.argb((modAlpha * 0.7f).toInt(), 140, 150, 168)
+        capsuleTagPaint.color = if (isOvertime || isAtZero) {
+            accentColor
+        } else {
+            Color.argb((modAlpha * 0.7f).toInt(), 140, 150, 168)
+        }
         canvas.drawText(tagText, tagX, tagBaseY, capsuleTagPaint)
-    }
-
-    private fun drawYouTubeSkipPill(canvas: Canvas, status: YouTubeAdStatus) {
-        val isReady = status is YouTubeAdStatus.SKIPPABLE
-        val label = when (status) {
-            YouTubeAdStatus.SKIPPABLE -> "Werbung überspringen"
-            is YouTubeAdStatus.COUNTDOWN -> "Werbung in ${status.secondsLeft}s…"
-            YouTubeAdStatus.NONE -> return
-        }
-        val modAlpha = currentLevels.moduleAlpha
-
-        val iconW = if (isReady) dp(16f) else 0f
-        val iconGap = if (isReady) dp(10f) else 0f
-        val textW = skipTextPaint.measureText(label)
-        val padH = dp(22f)
-        val pillW = maxOf(dp(200f), padH * 2f + iconW + iconGap + textW)
-        val pillH = dp(48f)
-        val radius = pillH / 2f
-
-        val scale = if (skipButtonPressed && isReady) 0.95f else 1f
-        val drawW = pillW * scale
-        val drawH = pillH * scale
-        skipButtonRect.set(
-            clockCenterX - drawW / 2f,
-            bottomSkipCenterY - drawH / 2f,
-            clockCenterX + drawW / 2f,
-            bottomSkipCenterY + drawH / 2f
-        )
-
-        skipFillPaint.shader = LinearGradient(
-            skipButtonRect.left,
-            skipButtonRect.top,
-            skipButtonRect.right,
-            skipButtonRect.bottom,
-            intArrayOf(Color.parseColor("#E0131A29"), Color.parseColor("#E01B2438")),
-            null,
-            Shader.TileMode.CLAMP
-        )
-
-        if (isReady) {
-            canvas.drawRoundRect(skipButtonRect, radius, radius, skipGlowPaint)
-            skipBorderPaint.shader = LinearGradient(
-                skipButtonRect.left,
-                skipButtonRect.top,
-                skipButtonRect.right,
-                skipButtonRect.bottom,
-                intArrayOf(
-                    Color.argb((modAlpha * 0.72f).toInt(), 56, 189, 248),
-                    Color.argb((modAlpha * 0.72f).toInt(), 99, 102, 241)
-                ),
-                null,
-                Shader.TileMode.CLAMP
-            )
-        } else {
-            skipBorderPaint.shader = null
-            skipBorderPaint.color = Color.argb((modAlpha * 0.22f).toInt(), 255, 255, 255)
-        }
-
-        canvas.drawRoundRect(skipButtonRect, radius, radius, skipFillPaint)
-        canvas.drawRoundRect(skipButtonRect, radius, radius, skipBorderPaint)
-
-        val contentStartX = skipButtonRect.left + (drawW - (iconW + iconGap + textW)) / 2f
-        if (isReady) {
-            val ix = contentStartX
-            val iy = bottomSkipCenterY
-            val s = dp(6.5f)
-            skipIconPath.reset()
-            skipIconPath.moveTo(ix, iy - s)
-            skipIconPath.lineTo(ix + s * 1.45f, iy)
-            skipIconPath.lineTo(ix, iy + s)
-            skipIconPath.close()
-            skipIconPaint.color = Color.argb(modAlpha, 56, 189, 248)
-            canvas.drawPath(skipIconPath, skipIconPaint)
-            canvas.drawRoundRect(
-                ix + s * 1.72f,
-                iy - s,
-                ix + s * 2.15f,
-                iy + s,
-                dp(1.2f),
-                dp(1.2f),
-                skipIconPaint
-            )
-        }
-
-        val fm = skipTextPaint.fontMetrics
-        val baseY = bottomSkipCenterY - (fm.ascent + fm.descent) / 2f
-        skipTextPaint.color = if (isReady) {
-            Color.argb(modAlpha, 237, 242, 250)
-        } else {
-            Color.argb((modAlpha * 0.65f).toInt(), 155, 167, 188)
-        }
-        canvas.drawText(label, contentStartX + iconW + iconGap, baseY, skipTextPaint)
     }
 
     private fun drawChronoEclipseOverlay(canvas: Canvas) {
@@ -674,7 +547,6 @@ class BlackLockOverlayView(
             canvas.drawArc(arcBounds, chronoDetector.sweepStartAngleDeg, clampedSweep, false, orbitGlowPaint)
             canvas.drawArc(arcBounds, chronoDetector.sweepStartAngleDeg, clampedSweep, false, orbitProgressPaint)
 
-            // Luminous leading tip dot
             val tipRad = Math.toRadians((chronoDetector.sweepStartAngleDeg + clampedSweep).toDouble())
             val tipX = minuteCenter.x + (cos(tipRad) * orbitRadius).toFloat()
             val tipY = minuteCenter.y + (sin(tipRad) * orbitRadius).toFloat()
@@ -741,41 +613,6 @@ class BlackLockOverlayView(
         if (unlockedAlready) return true
         val point = PointF2(event.x, event.y)
         val now = SystemClock.uptimeMillis()
-
-        // Isolate touches on the YouTube Skip-Ad pill so they never confuse unlock gestures
-        if (config.enableYouTubeAdSkip && !practiceMode && youTubeAdStatus is YouTubeAdStatus.SKIPPABLE && !skipButtonRect.isEmpty) {
-            val pad = dp(10f)
-            val hit = point.x in (skipButtonRect.left - pad)..(skipButtonRect.right + pad) &&
-                point.y in (skipButtonRect.top - pad)..(skipButtonRect.bottom + pad)
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> if (hit) {
-                    skipButtonPressed = true
-                    invalidate()
-                    return true
-                }
-                MotionEvent.ACTION_MOVE -> if (skipButtonPressed) {
-                    if (!hit) {
-                        skipButtonPressed = false
-                        invalidate()
-                    }
-                    return true
-                }
-                MotionEvent.ACTION_UP -> if (skipButtonPressed) {
-                    skipButtonPressed = false
-                    if (hit) {
-                        performUnlockHaptic()
-                        onSkipYouTubeAd()
-                    }
-                    invalidate()
-                    return true
-                }
-                MotionEvent.ACTION_CANCEL -> if (skipButtonPressed) {
-                    skipButtonPressed = false
-                    invalidate()
-                    return true
-                }
-            }
-        }
 
         when (config.unlockMode) {
             UnlockMode.CHRONO_ECLIPSE -> handleChronoTouch(event.actionMasked, point, now)

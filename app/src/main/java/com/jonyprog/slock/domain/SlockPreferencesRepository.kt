@@ -17,7 +17,6 @@ class SlockPreferencesRepository(context: Context) {
             showClock = prefs.getBoolean(KEY_SHOW_CLOCK, true),
             hapticFeedback = prefs.getBoolean(KEY_HAPTIC, true),
             enableElRhinoTimer = prefs.getBoolean(KEY_ENABLE_EL_RHINO, true),
-            enableYouTubeAdSkip = prefs.getBoolean(KEY_ENABLE_YT_SKIP, true),
             bubbleXFraction = prefs.getFloat(KEY_BUBBLE_X, 0.88f).coerceIn(0f, 1f),
             bubbleYFraction = prefs.getFloat(KEY_BUBBLE_Y, 0.42f).coerceIn(0f, 1f),
             hasCompletedOnboarding = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
@@ -32,7 +31,6 @@ class SlockPreferencesRepository(context: Context) {
             .putBoolean(KEY_SHOW_CLOCK, config.showClock)
             .putBoolean(KEY_HAPTIC, config.hapticFeedback)
             .putBoolean(KEY_ENABLE_EL_RHINO, config.enableElRhinoTimer)
-            .putBoolean(KEY_ENABLE_YT_SKIP, config.enableYouTubeAdSkip)
             .putFloat(KEY_BUBBLE_X, config.bubbleXFraction.coerceIn(0f, 1f))
             .putFloat(KEY_BUBBLE_Y, config.bubbleYFraction.coerceIn(0f, 1f))
             .putBoolean(KEY_ONBOARDING_DONE, config.hasCompletedOnboarding)
@@ -54,7 +52,6 @@ class SlockPreferencesRepository(context: Context) {
         private const val KEY_SHOW_CLOCK = "show_clock"
         private const val KEY_HAPTIC = "haptic_feedback"
         private const val KEY_ENABLE_EL_RHINO = "enable_el_rhino_timer"
-        private const val KEY_ENABLE_YT_SKIP = "enable_yt_ad_skip"
         private const val KEY_BUBBLE_X = "bubble_x"
         private const val KEY_BUBBLE_Y = "bubble_y"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
