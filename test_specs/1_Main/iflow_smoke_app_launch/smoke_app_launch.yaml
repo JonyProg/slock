@@ -6,32 +6,37 @@ tags:
 # ==============================================================================
 # L1 User Flow: Smoke App Launch (sLock Setup & Onboarding)
 # Prüft den App-Start ohne Overlay-Berechtigung, die konfigurierbare
-# Sperrmethode, alle 3 Entsperrmethoden, Toggles sowie den Übungsmodus.
+# Sperrmethode, alle 3 Entsperrmethoden, Toggles, Live-Modul sowie Übungsmodus.
 # ==============================================================================
 
 - launchApp:
     clearState: true
+    permissions:
+      notifications: allow
 
 - assertVisible: "sLock"
 - assertVisible: "Berechtigung erforderlich"
-- assertVisible: "Sperrmethode"
+- assertVisible: "SPERRMETHODE"
 - assertVisible: "Menü-Auswahl"
 - assertVisible: "1-Tap Direkt-Sperre"
 - assertVisible: "Doppeltipp-Sperre"
-- takeScreenshot: test_specs/3_temp/screenshots/iflow_smoke_app_launch/01_setup_screen.png
+- takeScreenshot: test_specs/3_temp/screenshots/iflow_smoke_app_launch/01_setup_screen
 
 - tapOn: "1-Tap Direkt-Sperre"
 - assertVisible: "Aktiv"
-- takeScreenshot: test_specs/3_temp/screenshots/iflow_smoke_app_launch/02_lock_trigger_selected.png
+- takeScreenshot: test_specs/3_temp/screenshots/iflow_smoke_app_launch/02_lock_trigger_selected
 
 - scrollUntilVisible:
-    element: "Entsperrmethode"
+    element: "ENTSPERRMETHODE"
+    direction: DOWN
+- scrollUntilVisible:
+    element: "Stunden-Brücke"
     direction: DOWN
 - assertVisible: "Eclipse-Drehrad"
 - assertVisible: "Takt-Schlüssel"
 - assertVisible: "Stunden-Brücke"
 - tapOn: "Takt-Schlüssel"
-- takeScreenshot: test_specs/3_temp/screenshots/iflow_smoke_app_launch/03_rhythm_selected.png
+- takeScreenshot: test_specs/3_temp/screenshots/iflow_smoke_app_launch/03_rhythm_selected
 
 - scrollUntilVisible:
     element: "Notfall-Entsperrung:.*"
@@ -40,11 +45,19 @@ tags:
 - assertVisible: "Pixel-Uhr anzeigen"
 - assertVisible: "Haptisches Feedback"
 - assertVisible: "El Rhino Satzpause"
-- takeScreenshot: test_specs/3_temp/screenshots/iflow_smoke_app_launch/04_settings_scrolled.png
+- assertVisible: "Freigabe nötig"
+- takeScreenshot: test_specs/3_temp/screenshots/iflow_smoke_app_launch/04_settings_scrolled
 
+- scrollUntilVisible:
+    element: "Entsperren üben"
+    direction: UP
 - tapOn: "Entsperren üben"
 - assertVisible: "Übungsmodus · Takt-Schlüssel"
-- takeScreenshot: test_specs/3_temp/screenshots/iflow_smoke_app_launch/05_practice_modal.png
+- takeScreenshot: test_specs/3_temp/screenshots/iflow_smoke_app_launch/05_practice_modal
 
 - tapOn: "Zurück"
+- assertVisible: "Entsperren üben"
+- scrollUntilVisible:
+    element: "sLock"
+    direction: UP
 - assertVisible: "sLock"

@@ -12,21 +12,41 @@ tags:
 
 - launchApp:
     clearState: true
+    permissions:
+      notifications: allow
 
+- scrollUntilVisible:
+    element: "Eclipse-Drehrad"
+    direction: DOWN
 - tapOn: "Eclipse-Drehrad"
+- scrollUntilVisible:
+    element: "Entsperren üben"
+    direction: DOWN
 - tapOn: "Entsperren üben"
 - assertVisible: "Übungsmodus · Eclipse-Drehrad"
-- takeScreenshot: test_specs/3_temp/screenshots/iflow_unlock_gestures/01_practice_eclipse.png
+- takeScreenshot: test_specs/3_temp/screenshots/iflow_unlock_gestures/01_practice_eclipse
 - tapOn: "Zurück"
 
+- scrollUntilVisible:
+    element: "Takt-Schlüssel"
+    direction: UP
 - tapOn: "Takt-Schlüssel"
+- scrollUntilVisible:
+    element: "Entsperren üben"
+    direction: DOWN
 - tapOn: "Entsperren üben"
 - assertVisible: "Übungsmodus · Takt-Schlüssel"
-- takeScreenshot: test_specs/3_temp/screenshots/iflow_unlock_gestures/02_practice_rhythm.png
+- takeScreenshot: test_specs/3_temp/screenshots/iflow_unlock_gestures/02_practice_rhythm
 - tapOn: "Zurück"
 
+- scrollUntilVisible:
+    element: "Stunden-Brücke"
+    direction: UP
 - tapOn: "Stunden-Brücke"
+- scrollUntilVisible:
+    element: "Entsperren üben"
+    direction: DOWN
 - tapOn: "Entsperren üben"
 - assertVisible: "Übungsmodus · Stunden-Brücke"
-- takeScreenshot: test_specs/3_temp/screenshots/iflow_unlock_gestures/03_practice_hold_bridge.png
+- takeScreenshot: test_specs/3_temp/screenshots/iflow_unlock_gestures/03_practice_hold_bridge
 - tapOn: "Zurück"
