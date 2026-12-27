@@ -1,0 +1,7 @@
+appId: com.jonyprog.slock
+---
+# ==============================================================================
+# Smoke Sanity Suite (sLock)
+# Führt die wichtigsten Basisflows für schnelle Verifikation aus
+# ==============================================================================
+- runFlow: 1_Main/iflow_smoke_app_launch/smoke_app_launch.yaml

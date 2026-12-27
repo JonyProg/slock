@@ -1,0 +1,28 @@
+appId: com.jonyprog.slock
+tags:
+  - smoke
+  - regression
+---
+# ==============================================================================
+# L1 User Flow: Smoke App Launch (sLock)
+# Prüft den App-Start, den Ausgangszustand "Bereit" sowie das Umschalten
+# des Platzhalter-Sperrzustands und nimmt Screenshots jedes Zustands auf.
+# ==============================================================================
+
+- launchApp:
+    clearState: true
+
+- assertVisible: "sLock"
+- assertVisible: "Bereit"
+- assertVisible: "Sperrmodus testen"
+- takeScreenshot: test_specs/3_temp/screenshots/iflow_smoke_app_launch/01_main_screen.png
+
+- tapOn: "Sperrmodus testen"
+- assertVisible: "Gesperrt (Vorschau)"
+- assertVisible: "Entsperren"
+- takeScreenshot: test_specs/3_temp/screenshots/iflow_smoke_app_launch/02_locked_preview.png
+
+- tapOn: "Entsperren"
+- assertVisible: "Bereit"
+- assertVisible: "Sperrmodus testen"
+- takeScreenshot: test_specs/3_temp/screenshots/iflow_smoke_app_launch/03_unlocked_again.png

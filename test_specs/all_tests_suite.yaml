@@ -1,0 +1,7 @@
+appId: com.jonyprog.slock
+---
+# ==============================================================================
+# Master Regression Test Suite (sLock)
+# Führt alle aktiven Screen-Suites / iFlows der Anwendung aus
+# ==============================================================================
+- runFlow: 1_Main/iflow_smoke_app_launch/smoke_app_launch.yaml

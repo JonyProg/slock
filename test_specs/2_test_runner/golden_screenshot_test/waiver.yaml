@@ -1,0 +1,19 @@
+# ==============================================================================
+# Golden Screenshot Waiver & Exception Registry (sLock)
+# ==============================================================================
+# Definiert Ausnahmen für Screenshots, bei denen visuelle Abweichungen
+# systembedingt oder durch dynamische Inhalte unvermeidbar sind.
+# ==============================================================================
+
+version: "1.0"
+
+waivers: []
+  # Beispiel:
+  # - flow: "iflow_overlay_lock"
+  #   screenshot: "02_overlay_over_video"
+  #   action: "custom_threshold"
+  #   thresholds:
+  #     th0: 0.50
+  #     th1: 5.00
+  #     th2: 15.00
+  #   reason: "Laufendes Hintergrundvideo unter halbtransparentem Indikator."

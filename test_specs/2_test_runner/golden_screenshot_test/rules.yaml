@@ -1,0 +1,50 @@
+# ==============================================================================
+# Golden Screenshot Comparison Rules & Threshold Configuration
+# ==============================================================================
+
+version: "1.0"
+
+# ------------------------------------------------------------------------------
+# 1. Global Multi-Tier Thresholds (Abweichindex in %)
+# ------------------------------------------------------------------------------
+thresholds:
+  # TH0 (<= 0.20%): Nicht kritisch.
+  # Typischerweise minimale Rendering-Schwankungen, dezente Icons oder kleine Textdetails.
+  # Status: WARNING (Hinweis / Bestanden mit Notiz)
+  th0: 0.20
+
+  # TH1 (<= 2.00%): Signifikante Änderungen.
+  # Deutlich sichtbare Änderungen am Screen (z.B. Button verschoben, neuer Subtitel).
+  # Muss zwingend geprüft/gereviewt werden, bricht den Testlauf aber NICHT ab.
+  # Status: REVIEW_REQUIRED (Signifikante Änderung)
+  th1: 2.00
+
+  # TH2 (> 2.00% bis 8.00% bzw. > 8.00%): Gravierende Abweichungen.
+  # Erhebliche visuelle Veränderung, Funktionalität oder Layout ist sehr wahrscheinlich beschädigt.
+  # Status: CRITICAL_FAIL (Test bricht ab)
+  th2: 8.00
+
+# ------------------------------------------------------------------------------
+# 2. Comparison Engine Parameters
+# ------------------------------------------------------------------------------
+engine:
+  # Farbtoleranz im RGB-Farbraum (Euklidische Distanz 0..441).
+  # 16-20 filtert feines Anti-Aliasing und Subpixel-Glättung heraus.
+  color_tolerance: 18
+
+  # Ignoriere optionale dynamische Systemleisten (z.B. Statusleiste mit Uhrzeit & Akkustand)
+  ignore_status_bar: true
+  status_bar_height_pixels: 40
+
+# ------------------------------------------------------------------------------
+# 3. Output & Artifact Settings
+# ------------------------------------------------------------------------------
+output:
+  # Verzeichnis für Diff-Bilder bei Abweichungen
+  diff_output_dir: "test_specs/3_temp/screenshots/diffs"
+
+  # Speicherort für den maschinenlesbaren JSON-Report
+  report_json_path: "test_specs/3_temp/run_logs/visual_comparison_report.json"
+
+  # Soll bei jeder Abweichung > TH0 ein visueller Side-by-Side Diff erzeugt werden?
+  generate_diff_images: true

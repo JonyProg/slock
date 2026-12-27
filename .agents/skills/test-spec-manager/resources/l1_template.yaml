@@ -1,0 +1,27 @@
+appId: com.jonyprog.slock
+tags:
+  - regression
+---
+# ==============================================================================
+# L1 USER FLOW SPECIFICATION (sLock)
+# Purpose: Interactive Maestro verification on physical/virtual device.
+# Rule: Use semantic text, contentDescription, or testTag IDs (no coordinates
+#       except intentional unlock swipe gestures avoiding system edges).
+# ==============================================================================
+
+# 1. Deterministic Entry State
+- launchApp:
+    clearState: true
+
+# 2. Initial State Verification & Visual Milestone
+- assertVisible: "sLock"
+- takeScreenshot: test_specs/3_temp/screenshots/${FLOW_NAME}/01_initial.png
+
+# 3. User Interactions
+- tapOn: "Aktion ausführen"
+
+# 4. Visible Outcome Assertions
+- assertVisible: "Erwarteter Status"
+
+# 5. Completion Milestone
+- takeScreenshot: test_specs/3_temp/screenshots/${FLOW_NAME}/02_completed.png
