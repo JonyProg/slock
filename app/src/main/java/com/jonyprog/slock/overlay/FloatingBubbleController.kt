@@ -1,10 +1,12 @@
 package com.jonyprog.slock.overlay
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -12,10 +14,14 @@ import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -25,12 +31,8 @@ import com.jonyprog.slock.domain.unlock.BubbleTapRouter
 import kotlin.math.abs
 
 /**
- * Ultra-lean pure Android View floating overlay bubble (no Compose overhead).
- * - Freely draggable anywhere on screen, saving its normalized position.
- * - Supports configurable [LockTriggerMode] via [BubbleTapRouter]:
- *     * MENU_TAP:        short tap opens the action pill (Sperren / Einstellungen / Schließen)
- *     * SINGLE_TAP_LOCK: short tap locks immediately; long-press opens the action pill
- *     * DOUBLE_TAP_LOCK: double tap locks immediately; single tap opens the action pill
+ * Flagship floating Eclipse Orb & vertical Glassmorphic "Obsidian Command Dock".
+ * Pure Android View implementation (zero Compose overhead).
  */
 class FloatingBubbleController(
     private val context: Context,
@@ -43,19 +45,25 @@ class FloatingBubbleController(
     private val onSettingsRequested: () -> Unit,
     private val onPositionChanged: (xFraction: Float, yFraction: Float) -> Unit
 ) {
-    private val bubbleSizePx = dp(52)
+    private val orbWindowSizePx = dp(64)
+    private val edgeMarginPx = dp(6)
+    private val topSafeMarginPx = dp(38)
+    private val bottomSafeMarginPx = dp(48)
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val handler = Handler(Looper.getMainLooper())
     private val tapRouter = BubbleTapRouter(doubleTapWindowMs = DOUBLE_TAP_WINDOW_MS)
 
-    private var rootView: View? = null
+    private var orbView: EclipseOrbView? = null
     private var menuView: View? = null
     private var layoutParams: WindowManager.LayoutParams? = null
+    private var snapAnimator: ValueAnimator? = null
     private var isMenuOpen = false
     private var longPressTriggered = false
 
     private val longPressRunnable = Runnable {
         longPressTriggered = true
+        orbView?.setPressedVisual(false)
+        orbView?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         if (tapRouter.onLongPress() == BubbleTapRouter.Action.OPEN_MENU) {
             toggleMenu()
         }
@@ -75,21 +83,22 @@ class FloatingBubbleController(
     }
 
     fun attach() {
-        if (rootView != null) return
+        if (orbView != null) return
 
         val (screenW, screenH) = screenSize()
-        val maxX = (screenW - bubbleSizePx).coerceAtLeast(0)
-        val maxY = (screenH - bubbleSizePx).coerceAtLeast(0)
-        val startX = (initialXFraction.coerceIn(0f, 1f) * maxX).toInt()
-        val startY = (initialYFraction.coerceIn(0f, 1f) * maxY).toInt()
+        val maxX = (screenW - orbWindowSizePx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
+        val maxY = (screenH - orbWindowSizePx - bottomSafeMarginPx).coerceAtLeast(topSafeMarginPx)
+        val startX = (edgeMarginPx + initialXFraction.coerceIn(0f, 1f) * (maxX - edgeMarginPx)).toInt()
+        val startY = (topSafeMarginPx + initialYFraction.coerceIn(0f, 1f) * (maxY - topSafeMarginPx)).toInt()
 
-        val bubble = createBubbleView()
+        val orb = EclipseOrbView(context)
         val params = WindowManager.LayoutParams(
-            bubbleSizePx,
-            bubbleSizePx,
+            orbWindowSizePx,
+            orbWindowSizePx,
             overlayWindowType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -97,10 +106,10 @@ class FloatingBubbleController(
             y = startY
         }
 
-        attachDragAndTapListener(bubble, params)
+        attachDragAndTapListener(orb, params)
         runCatching {
-            windowManager.addView(bubble, params)
-            rootView = bubble
+            windowManager.addView(orb, params)
+            orbView = orb
             layoutParams = params
         }
     }
@@ -108,42 +117,20 @@ class FloatingBubbleController(
     fun detach() {
         handler.removeCallbacks(longPressRunnable)
         handler.removeCallbacks(doubleTapTimeoutRunnable)
+        snapAnimator?.cancel()
+        snapAnimator = null
         tapRouter.reset()
-        collapseMenu()
-        val view = rootView
-        rootView = null
+        collapseMenu(immediate = true)
+        val view = orbView
+        orbView = null
         layoutParams = null
         if (view != null) {
-            runCatching {
-                windowManager.removeView(view)
-            }
+            runCatching { windowManager.removeView(view) }
         }
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun createBubbleView(): View {
-        val container = LinearLayout(context).apply {
-            gravity = Gravity.CENTER
-            contentDescription = "sLock schwebendes Menü"
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#E6131722"))
-                setStroke(dp(1.2f), Color.parseColor("#6638BDF8"))
-            }
-            elevation = dp(8).toFloat()
-        }
-        val icon = ImageView(context).apply {
-            setImageResource(R.drawable.ic_slock_key)
-            contentDescription = null
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
-        val iconSize = dp(24)
-        container.addView(icon, LinearLayout.LayoutParams(iconSize, iconSize))
-        return container
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    private fun attachDragAndTapListener(view: View, params: WindowManager.LayoutParams) {
+    private fun attachDragAndTapListener(view: EclipseOrbView, params: WindowManager.LayoutParams) {
         var downRawX = 0f
         var downRawY = 0f
         var startX = 0
@@ -153,12 +140,14 @@ class FloatingBubbleController(
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    snapAnimator?.cancel()
                     downRawX = event.rawX
                     downRawY = event.rawY
                     startX = params.x
                     startY = params.y
                     isDragging = false
                     longPressTriggered = false
+                    view.setPressedVisual(true)
                     handler.removeCallbacks(longPressRunnable)
                     handler.postDelayed(longPressRunnable, LONG_PRESS_MS)
                     true
@@ -169,17 +158,19 @@ class FloatingBubbleController(
                     val dy = event.rawY - downRawY
                     if (!isDragging && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
                         isDragging = true
+                        view.setPressedVisual(false)
                         handler.removeCallbacks(longPressRunnable)
                         handler.removeCallbacks(doubleTapTimeoutRunnable)
                         tapRouter.reset()
-                        if (isMenuOpen) collapseMenu()
+                        if (isMenuOpen) collapseMenu(immediate = false)
                     }
                     if (isDragging) {
                         val (screenW, screenH) = screenSize()
-                        val maxX = (screenW - bubbleSizePx).coerceAtLeast(0)
-                        val maxY = (screenH - bubbleSizePx).coerceAtLeast(0)
-                        params.x = (startX + dx.toInt()).coerceIn(0, maxX)
-                        params.y = (startY + dy.toInt()).coerceIn(0, maxY)
+                        val minX = edgeMarginPx
+                        val maxX = (screenW - orbWindowSizePx - edgeMarginPx).coerceAtLeast(minX)
+                        val maxY = (screenH - orbWindowSizePx - bottomSafeMarginPx).coerceAtLeast(topSafeMarginPx)
+                        params.x = (startX + dx.toInt()).coerceIn(minX, maxX)
+                        params.y = (startY + dy.toInt()).coerceIn(topSafeMarginPx, maxY)
                         runCatching { windowManager.updateViewLayout(view, params) }
                     }
                     true
@@ -187,14 +178,9 @@ class FloatingBubbleController(
 
                 MotionEvent.ACTION_UP -> {
                     handler.removeCallbacks(longPressRunnable)
+                    view.setPressedVisual(false)
                     if (isDragging) {
-                        val (screenW, screenH) = screenSize()
-                        val maxX = (screenW - bubbleSizePx).coerceAtLeast(1)
-                        val maxY = (screenH - bubbleSizePx).coerceAtLeast(1)
-                        onPositionChanged(
-                            (params.x.toFloat() / maxX).coerceIn(0f, 1f),
-                            (params.y.toFloat() / maxY).coerceIn(0f, 1f)
-                        )
+                        snapOrbToNearestEdge(view, params)
                     } else if (!longPressTriggered) {
                         view.performClick()
                         handleShortTap(SystemClock.uptimeMillis())
@@ -204,6 +190,7 @@ class FloatingBubbleController(
 
                 MotionEvent.ACTION_CANCEL -> {
                     handler.removeCallbacks(longPressRunnable)
+                    view.setPressedVisual(false)
                     true
                 }
 
@@ -212,12 +199,36 @@ class FloatingBubbleController(
         }
     }
 
+    private fun snapOrbToNearestEdge(view: View, params: WindowManager.LayoutParams) {
+        val (screenW, screenH) = screenSize()
+        val minX = edgeMarginPx
+        val maxX = (screenW - orbWindowSizePx - edgeMarginPx).coerceAtLeast(minX)
+        val targetX = if (params.x + orbWindowSizePx / 2 > screenW / 2) maxX else minX
+        val startX = params.x
+
+        val maxY = (screenH - orbWindowSizePx - bottomSafeMarginPx).coerceAtLeast(topSafeMarginPx)
+        val yFrac = ((params.y - topSafeMarginPx).toFloat() / (maxY - topSafeMarginPx).coerceAtLeast(1)).coerceIn(0f, 1f)
+        val xFrac = if (targetX == minX) 0f else 1f
+        onPositionChanged(xFrac, yFrac)
+
+        snapAnimator?.cancel()
+        snapAnimator = ValueAnimator.ofInt(startX, targetX).apply {
+            duration = 230L
+            interpolator = OvershootInterpolator(0.55f)
+            addUpdateListener { anim ->
+                params.x = (anim.animatedValue as Int).coerceIn(minX, maxX)
+                runCatching { windowManager.updateViewLayout(view, params) }
+            }
+            start()
+        }
+    }
+
     private fun handleShortTap(nowMs: Long) {
         when (tapRouter.onShortTap(lockTriggerMode, nowMs)) {
             BubbleTapRouter.Action.OPEN_MENU -> toggleMenu()
             BubbleTapRouter.Action.LOCK_NOW -> {
                 handler.removeCallbacks(doubleTapTimeoutRunnable)
-                collapseMenu()
+                collapseMenu(immediate = true)
                 onLockRequested()
             }
             BubbleTapRouter.Action.WAIT_FOR_DOUBLE_TAP -> {
@@ -229,39 +240,40 @@ class FloatingBubbleController(
     }
 
     private fun toggleMenu() {
-        if (isMenuOpen) collapseMenu() else expandMenu()
+        if (isMenuOpen) collapseMenu(immediate = false) else expandMenu()
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun expandMenu() {
         val bubbleParams = layoutParams ?: return
         val (screenW, screenH) = screenSize()
 
-        val pill = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        val dockWidth = dp(200)
+        val dock = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(28).toFloat()
-                setColor(Color.parseColor("#F5131722"))
-                setStroke(dp(1), Color.parseColor("#2A3348"))
+            background = createDockBackground()
+            elevation = dp(18).toFloat()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                outlineAmbientShadowColor = Color.parseColor("#D9000000")
+                outlineSpotShadowColor = Color.parseColor("#D9000000")
             }
-            elevation = dp(12).toFloat()
         }
 
-        // Primary action: Lock screen
+        // Primary action: Lock screen (gradient pill button)
         val lockButton = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             contentDescription = "Bildschirm sperren"
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(20).toFloat()
-                setColor(Color.parseColor("#38BDF8"))
+            setPadding(dp(14), dp(0), dp(14), dp(0))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#38BDF8"), Color.parseColor("#0EA5E9"))
+            ).apply {
+                cornerRadius = dp(16).toFloat()
             }
             setOnClickListener {
-                collapseMenu()
+                collapseMenu(immediate = true)
                 onLockRequested()
             }
         }
@@ -270,103 +282,232 @@ class FloatingBubbleController(
                 setImageResource(R.drawable.ic_lock_screen)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             },
-            LinearLayout.LayoutParams(dp(16), dp(16))
+            LinearLayout.LayoutParams(dp(18), dp(18))
         )
         lockButton.addView(
             TextView(context).apply {
                 text = "Sperren"
-                setTextColor(Color.parseColor("#0A0C12"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTextColor(Color.parseColor("#040812"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
                 paint.isFakeBoldText = true
-                setPadding(dp(6), 0, 0, 0)
+                setPadding(dp(10), 0, 0, 0)
+            }
+        )
+        dock.addView(lockButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)))
+
+        // Subtle divider
+        val divider = View(context).apply {
+            setBackgroundColor(Color.parseColor("#1AFFFFFF"))
+        }
+        dock.addView(
+            divider,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(0.75f).coerceAtLeast(1)).apply {
+                setMargins(dp(8), dp(7), dp(8), dp(5))
             }
         )
 
-        // Settings icon button
-        val settingsButton = ImageView(context).apply {
-            setImageResource(R.drawable.ic_settings_gear)
-            contentDescription = "sLock Einstellungen öffnen"
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#1B2030"))
+        // Secondary action: Settings
+        dock.addView(
+            createDockRow(
+                label = "Einstellungen",
+                contentDesc = "sLock Einstellungen öffnen",
+                iconRes = R.drawable.ic_settings_gear,
+                badgeBgHex = "#14FFFFFF",
+                labelHex = "#EDF2FA",
+                onClick = {
+                    collapseMenu(immediate = true)
+                    onSettingsRequested()
+                }
+            ),
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
+        )
+
+        // Destructive action: Close / stop overlay
+        dock.addView(
+            createDockRow(
+                label = "Beenden",
+                contentDesc = "Overlay schließen",
+                iconRes = R.drawable.ic_close_overlay,
+                badgeBgHex = "#1EEF4444",
+                labelHex = "#FCA5A5",
+                onClick = {
+                    collapseMenu(immediate = true)
+                    onCloseRequested()
+                }
+            ),
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply {
+                topMargin = dp(2)
             }
-            setOnClickListener {
-                collapseMenu()
-                onSettingsRequested()
+        )
+
+        // Dismiss immediately on outside touch
+        dock.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+                collapseMenu(immediate = false)
+                true
+            } else {
+                false
             }
         }
 
-        // Close / stop overlay action
-        val closeButton = ImageView(context).apply {
-            setImageResource(R.drawable.ic_close_overlay)
-            contentDescription = "Overlay schließen"
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#2A161A"))
-            }
-            setOnClickListener {
-                collapseMenu()
-                onCloseRequested()
-            }
-        }
-
-        pill.addView(lockButton)
-        pill.addView(
-            settingsButton,
-            LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginStart = dp(8) }
-        )
-        pill.addView(
-            closeButton,
-            LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginStart = dp(6) }
-        )
-
-        pill.measure(
-            View.MeasureSpec.makeMeasureSpec(screenW, View.MeasureSpec.AT_MOST),
+        dock.measure(
+            View.MeasureSpec.makeMeasureSpec(dockWidth, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(screenH, View.MeasureSpec.AT_MOST)
         )
-        val pillW = pill.measuredWidth
-        val pillH = pill.measuredHeight
+        val dockH = dock.measuredHeight
         val gap = dp(10)
 
-        val placeLeftOfBubble = bubbleParams.x > (screenW / 2)
-        val rawX = if (placeLeftOfBubble) {
-            bubbleParams.x - pillW - gap
+        val placeLeftOfOrb = (bubbleParams.x + orbWindowSizePx / 2) > (screenW / 2)
+        val rawX = if (placeLeftOfOrb) {
+            bubbleParams.x - dockWidth - gap
         } else {
-            bubbleParams.x + bubbleSizePx + gap
+            bubbleParams.x + orbWindowSizePx + gap
         }
-        val clampedX = rawX.coerceIn(dp(12), (screenW - pillW - dp(12)).coerceAtLeast(dp(12)))
-        val rawY = bubbleParams.y + (bubbleSizePx - pillH) / 2
-        val clampedY = rawY.coerceIn(dp(36), (screenH - pillH - dp(36)).coerceAtLeast(dp(36)))
+        val clampedX = rawX.coerceIn(dp(12), (screenW - dockWidth - dp(12)).coerceAtLeast(dp(12)))
+        val rawY = bubbleParams.y + (orbWindowSizePx - dockH) / 2
+        val clampedY = rawY.coerceIn(dp(44), (screenH - dockH - dp(56)).coerceAtLeast(dp(44)))
+
+        val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) WindowManager.LayoutParams.FLAG_BLUR_BEHIND else 0
 
         val menuParams = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            dockWidth,
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayWindowType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            flags,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = clampedX
             y = clampedY
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                blurBehindRadius = dp(18)
+            }
         }
 
+        // Prepare entrance animation
+        val slideFromX = if (placeLeftOfOrb) dp(10).toFloat() else -dp(10).toFloat()
+        dock.alpha = 0f
+        dock.scaleX = 0.88f
+        dock.scaleY = 0.88f
+        dock.translationX = slideFromX
+        dock.pivotX = if (placeLeftOfOrb) dockWidth.toFloat() else 0f
+        dock.pivotY = dockH / 2f
+
         runCatching {
-            windowManager.addView(pill, menuParams)
-            menuView = pill
+            windowManager.addView(dock, menuParams)
+            menuView = dock
             isMenuOpen = true
+            orbView?.setMenuOpen(true)
+            dock.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .translationX(0f)
+                .setDuration(175L)
+                .setInterpolator(DecelerateInterpolator(2.2f))
+                .start()
         }
     }
 
-    private fun collapseMenu() {
-        val view = menuView
+    private fun createDockRow(
+        label: String,
+        contentDesc: String,
+        iconRes: Int,
+        badgeBgHex: String,
+        labelHex: String,
+        onClick: () -> Unit
+    ): View {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            contentDescription = contentDesc
+            setPadding(dp(8), dp(0), dp(12), dp(0))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(14).toFloat()
+                setColor(Color.TRANSPARENT)
+            }
+            setOnClickListener { onClick() }
+        }
+        val badge = FrameLayout(context).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor(badgeBgHex))
+            }
+        }
+        badge.addView(
+            ImageView(context).apply {
+                setImageResource(iconRes)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            },
+            FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER)
+        )
+        row.addView(badge, LinearLayout.LayoutParams(dp(30), dp(30)))
+        row.addView(
+            TextView(context).apply {
+                text = label
+                setTextColor(Color.parseColor(labelHex))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setPadding(dp(10), 0, 0, 0)
+            }
+        )
+        return row
+    }
+
+    private fun createDockBackground(): LayerDrawable {
+        val outerBorder = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.parseColor("#3DFFFFFF"),
+                Color.parseColor("#2A38BDF8"),
+                Color.parseColor("#14FFFFFF")
+            )
+        ).apply {
+            cornerRadius = dp(24).toFloat()
+        }
+        val innerFill = GradientDrawable().apply {
+            cornerRadius = dp(23).toFloat()
+            setColor(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Color.parseColor("#DC0D111B")
+                } else {
+                    Color.parseColor("#F50D111B")
+                }
+            )
+        }
+        return LayerDrawable(arrayOf(outerBorder, innerFill)).apply {
+            val inset = dp(1)
+            setLayerInset(1, inset, inset, inset, inset)
+        }
+    }
+
+    private fun collapseMenu(immediate: Boolean) {
+        val view = menuView ?: run {
+            isMenuOpen = false
+            orbView?.setMenuOpen(false)
+            return
+        }
         menuView = null
         isMenuOpen = false
-        if (view != null) {
+        orbView?.setMenuOpen(false)
+
+        if (immediate) {
             runCatching { windowManager.removeView(view) }
+            return
         }
+
+        view.animate()
+            .alpha(0f)
+            .scaleX(0.92f)
+            .scaleY(0.92f)
+            .setDuration(115L)
+            .withEndAction {
+                runCatching { windowManager.removeView(view) }
+            }
+            .start()
     }
 
     private fun overlayWindowType(): Int =

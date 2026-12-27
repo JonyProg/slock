@@ -36,9 +36,11 @@ tags:
 - scrollUntilVisible:
     element: "Notfall-Entsperrung:.*"
     direction: DOWN
-- assertVisible: "OLED-Dimmung"
+- assertVisible: "Adaptive Helligkeit"
 - assertVisible: "Pixel-Uhr anzeigen"
 - assertVisible: "Haptisches Feedback"
+- assertVisible: "El Rhino Satzpause"
+- assertVisible: "YouTube-Werbung überspringen"
 - takeScreenshot: test_specs/3_temp/screenshots/iflow_smoke_app_launch/04_settings_scrolled.png
 
 - tapOn: "Entsperren üben"

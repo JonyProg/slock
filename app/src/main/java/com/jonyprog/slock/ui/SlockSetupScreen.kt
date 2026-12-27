@@ -3,6 +3,7 @@ package com.jonyprog.slock.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,10 +13,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -23,8 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -58,9 +59,13 @@ import com.jonyprog.slock.overlay.BlackLockOverlayView
 fun SlockSetupScreen(
     config: SlockConfig,
     hasOverlayPermission: Boolean,
+    hasNotificationListenerAccess: Boolean,
+    hasYouTubeSkipAccess: Boolean,
     overlayState: OverlayServiceState,
     showPracticeModal: Boolean,
     onRequestOverlayPermission: () -> Unit,
+    onRequestNotificationListenerAccess: () -> Unit,
+    onRequestYouTubeSkipAccess: () -> Unit,
     onStartBubble: () -> Unit,
     onStopOverlay: () -> Unit,
     onSelectLockTriggerMode: (LockTriggerMode) -> Unit,
@@ -68,6 +73,8 @@ fun SlockSetupScreen(
     onToggleDimOled: (Boolean) -> Unit,
     onToggleShowClock: (Boolean) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
+    onToggleElRhinoTimer: (Boolean) -> Unit,
+    onToggleYouTubeAdSkip: (Boolean) -> Unit,
     onOpenPractice: () -> Unit,
     onClosePractice: () -> Unit
 ) {
@@ -83,7 +90,7 @@ fun SlockSetupScreen(
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             HeaderSection(overlayState = overlayState)
 
@@ -96,34 +103,28 @@ fun SlockSetupScreen(
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Sperrmethode",
-                    color = SlockColors.TextPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(start = 2.dp)
-                )
+                SectionLabel("SPERRMETHODE")
                 LockTriggerMode.entries.forEach { mode ->
-                    LockTriggerModeCard(
-                        mode = mode,
+                    ChoiceCard(
+                        title = mode.title,
+                        badge = mode.badge,
+                        description = mode.shortDescription,
                         selected = config.lockTriggerMode == mode,
+                        tag = "lock_trigger_${mode.name.lowercase()}",
                         onSelect = { onSelectLockTriggerMode(mode) }
                     )
                 }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Entsperrmethode",
-                    color = SlockColors.TextPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(start = 2.dp)
-                )
+                SectionLabel("ENTSPERRMETHODE")
                 UnlockMode.entries.forEach { mode ->
-                    UnlockModeCard(
-                        mode = mode,
+                    ChoiceCard(
+                        title = mode.title,
+                        badge = mode.badge,
+                        description = mode.shortDescription,
                         selected = config.unlockMode == mode,
+                        tag = "unlock_mode_${mode.name.lowercase()}",
                         onSelect = { onSelectUnlockMode(mode) }
                     )
                 }
@@ -144,12 +145,12 @@ fun SlockSetupScreen(
                     .semantics { contentDescription = "Entsperren üben" }
             ) {
                 Icon(
-                    painter = painterResource(id = R.drawable.ic_slock_key),
+                    painter = painterResource(id = R.drawable.ic_eclipse_keyhole),
                     contentDescription = null,
                     tint = Color.Unspecified,
                     modifier = Modifier.size(18.dp)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = "Entsperren üben",
                     fontSize = 15.sp,
@@ -157,12 +158,29 @@ fun SlockSetupScreen(
                 )
             }
 
-            SettingsGroupCard(
-                config = config,
-                onToggleDimOled = onToggleDimOled,
-                onToggleShowClock = onToggleShowClock,
-                onToggleHaptics = onToggleHaptics
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionLabel("ANZEIGE & SENSORIK")
+                SettingsGroupCard(
+                    config = config,
+                    onToggleDimOled = onToggleDimOled,
+                    onToggleShowClock = onToggleShowClock,
+                    onToggleHaptics = onToggleHaptics
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionLabel("LIVE-MODULE IM SPERRMODUS")
+                LiveModulesCard(
+                    enableElRhinoTimer = config.enableElRhinoTimer,
+                    enableYouTubeAdSkip = config.enableYouTubeAdSkip,
+                    hasNotificationListenerAccess = hasNotificationListenerAccess,
+                    hasYouTubeSkipAccess = hasYouTubeSkipAccess,
+                    onToggleElRhinoTimer = onToggleElRhinoTimer,
+                    onToggleYouTubeAdSkip = onToggleYouTubeAdSkip,
+                    onRequestNotificationListenerAccess = onRequestNotificationListenerAccess,
+                    onRequestYouTubeSkipAccess = onRequestYouTubeSkipAccess
+                )
+            }
 
             EmergencyNoteCard()
 
@@ -179,10 +197,22 @@ fun SlockSetupScreen(
 }
 
 @Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        color = SlockColors.TextSecondary,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.8.sp,
+        modifier = Modifier.padding(start = 4.dp)
+    )
+}
+
+@Composable
 private fun HeaderSection(overlayState: OverlayServiceState) {
     val statusText = when (overlayState) {
         OverlayServiceState.STOPPED -> "Inaktiv"
-        OverlayServiceState.FLOATING_BUBBLE -> "Icon aktiv"
+        OverlayServiceState.FLOATING_BUBBLE -> "Orb aktiv"
         OverlayServiceState.BLACK_LOCK -> "Gesperrt"
     }
     val statusColor = when (overlayState) {
@@ -199,17 +229,20 @@ private fun HeaderSection(overlayState: OverlayServiceState) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(46.dp)
                     .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(SlockColors.SurfaceElevated, SlockColors.SurfaceCard)
-                        )
+                    .background(SlockColors.OledBlack)
+                    .border(
+                        width = 1.6.dp,
+                        brush = Brush.linearGradient(
+                            colors = listOf(SlockColors.AccentCyan, SlockColors.AccentIndigo)
+                        ),
+                        shape = CircleShape
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    painter = painterResource(id = R.drawable.ic_slock_key),
+                    painter = painterResource(id = R.drawable.ic_eclipse_keyhole),
                     contentDescription = null,
                     tint = Color.Unspecified,
                     modifier = Modifier.size(24.dp)
@@ -272,104 +305,112 @@ private fun PermissionAndLaunchCard(
 ) {
     Surface(
         color = SlockColors.SurfaceCard,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         border = BorderStroke(
             width = 1.dp,
-            color = if (hasOverlayPermission) SlockColors.HairlineBorder else SlockColors.AccentCyan.copy(alpha = 0.45f)
+            color = if (hasOverlayPermission) SlockColors.HairlineBorder else SlockColors.AccentCyan.copy(alpha = 0.5f)
         ),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        Box(
+            modifier = Modifier.background(
+                Brush.verticalGradient(
+                    colors = listOf(SlockColors.AccentCyan.copy(alpha = 0.08f), Color.Transparent)
+                )
+            )
         ) {
-            if (!hasOverlayPermission) {
-                Text(
-                    text = "Berechtigung erforderlich",
-                    color = SlockColors.TextPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "Erlaube „Über anderen Apps einblenden“, damit das schwebende Symbol über YouTube und anderen Apps erscheint.",
-                    color = SlockColors.TextSecondary,
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp
-                )
-                Button(
-                    onClick = onRequestOverlayPermission,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = SlockColors.AccentCyan,
-                        contentColor = SlockColors.ObsidianBg
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("grant_overlay_permission_button")
-                        .semantics { contentDescription = "Overlay-Berechtigung erteilen" }
-                ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (!hasOverlayPermission) {
                     Text(
-                        text = "Berechtigung öffnen",
-                        fontSize = 14.sp,
+                        text = "Berechtigung erforderlich",
+                        color = SlockColors.TextPrimary,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-                }
-            } else {
-                Text(
-                    text = "Schwebendes Symbol",
-                    color = SlockColors.TextPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "Beim nächsten Start über das App-Icon erscheint sofort das frei verschiebbare Overlay-Symbol.",
-                    color = SlockColors.TextSecondary,
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                    Text(
+                        text = "Erlaube „Über anderen Apps einblenden“, damit der schwebende Eclipse Orb über YouTube und anderen Apps erscheint.",
+                        color = SlockColors.TextSecondary,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp
+                    )
                     Button(
-                        onClick = onStartBubble,
+                        onClick = onRequestOverlayPermission,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = SlockColors.AccentCyan,
                             contentColor = SlockColors.ObsidianBg
                         ),
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .height(48.dp)
-                            .testTag("start_bubble_button")
-                            .semantics { contentDescription = "Schwebendes Icon starten" }
+                            .testTag("grant_overlay_permission_button")
+                            .semantics { contentDescription = "Overlay-Berechtigung erteilen" }
                     ) {
                         Text(
-                            text = if (overlayState == OverlayServiceState.STOPPED) "Icon starten" else "Icon zeigen",
+                            text = "Berechtigung öffnen",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                    if (overlayState != OverlayServiceState.STOPPED) {
-                        OutlinedButton(
-                            onClick = onStopOverlay,
+                } else {
+                    Text(
+                        text = "Eclipse Orb",
+                        color = SlockColors.TextPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Beim nächsten Start über das App-Icon erscheint sofort der frei verschiebbare Eclipse Orb.",
+                        color = SlockColors.TextSecondary,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = onStartBubble,
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, SlockColors.DangerRed.copy(alpha = 0.45f)),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = SlockColors.DangerSurface,
-                                contentColor = SlockColors.DangerRed
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SlockColors.AccentCyan,
+                                contentColor = SlockColors.ObsidianBg
                             ),
                             modifier = Modifier
+                                .weight(1f)
                                 .height(48.dp)
-                                .testTag("stop_overlay_button")
-                                .semantics { contentDescription = "Overlay beenden" }
+                                .testTag("start_bubble_button")
+                                .semantics { contentDescription = "Schwebendes Icon starten" }
                         ) {
                             Text(
-                                text = "Beenden",
+                                text = if (overlayState == OverlayServiceState.STOPPED) "Orb starten" else "Orb zeigen",
                                 fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.SemiBold
                             )
+                        }
+                        if (overlayState != OverlayServiceState.STOPPED) {
+                            OutlinedButton(
+                                onClick = onStopOverlay,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, SlockColors.DangerRed.copy(alpha = 0.45f)),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = SlockColors.DangerSurface,
+                                    contentColor = SlockColors.DangerRed
+                                ),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("stop_overlay_button")
+                                    .semantics { contentDescription = "Overlay beenden" }
+                            ) {
+                                Text(
+                                    text = "Beenden",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                         }
                     }
                 }
@@ -379,9 +420,12 @@ private fun PermissionAndLaunchCard(
 }
 
 @Composable
-private fun LockTriggerModeCard(
-    mode: LockTriggerMode,
+private fun ChoiceCard(
+    title: String,
+    badge: String,
+    description: String,
     selected: Boolean,
+    tag: String,
     onSelect: () -> Unit
 ) {
     Surface(
@@ -394,9 +438,9 @@ private fun LockTriggerModeCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .testTag("lock_trigger_${mode.name.lowercase()}")
+            .testTag(tag)
             .semantics(mergeDescendants = true) {
-                contentDescription = "${mode.title}${if (selected) " ausgewählt" else ""}"
+                contentDescription = "$title${if (selected) " ausgewählt" else ""}"
                 role = Role.RadioButton
             }
             .clickable(onClick = onSelect)
@@ -411,7 +455,7 @@ private fun LockTriggerModeCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = mode.title,
+                    text = title,
                     color = SlockColors.TextPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold
@@ -421,7 +465,7 @@ private fun LockTriggerModeCard(
                     shape = RoundedCornerShape(999.dp)
                 ) {
                     Text(
-                        text = if (selected) "Aktiv" else mode.badge,
+                        text = if (selected) "Aktiv" else badge,
                         color = if (selected) SlockColors.AccentCyan else SlockColors.TextSecondary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
@@ -430,68 +474,7 @@ private fun LockTriggerModeCard(
                 }
             }
             Text(
-                text = mode.shortDescription,
-                color = SlockColors.TextSecondary,
-                fontSize = 13.sp,
-                lineHeight = 18.sp
-            )
-        }
-    }
-}
-
-@Composable
-private fun UnlockModeCard(
-    mode: UnlockMode,
-    selected: Boolean,
-    onSelect: () -> Unit
-) {
-    Surface(
-        color = if (selected) SlockColors.SurfaceElevated else SlockColors.SurfaceCard,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) SlockColors.ActiveBorder else SlockColors.HairlineBorder
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .testTag("unlock_mode_${mode.name.lowercase()}")
-            .semantics(mergeDescendants = true) {
-                contentDescription = "${mode.title}${if (selected) " ausgewählt" else ""}"
-                role = Role.RadioButton
-            }
-            .clickable(onClick = onSelect)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = mode.title,
-                    color = SlockColors.TextPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Surface(
-                    color = if (selected) SlockColors.AccentCyan.copy(alpha = 0.16f) else SlockColors.ObsidianBg,
-                    shape = RoundedCornerShape(999.dp)
-                ) {
-                    Text(
-                        text = if (selected) "Aktiv" else mode.badge,
-                        color = if (selected) SlockColors.AccentCyan else SlockColors.TextSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                    )
-                }
-            }
-            Text(
-                text = mode.shortDescription,
+                text = description,
                 color = SlockColors.TextSecondary,
                 fontSize = 13.sp,
                 lineHeight = 18.sp
@@ -513,16 +496,15 @@ private fun SettingsGroupCard(
         border = BorderStroke(1.dp, SlockColors.HairlineBorder),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
-        ) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
             SettingToggleRow(
-                title = "OLED-Dimmung",
-                subtitle = "Helligkeit im Sperrmodus auf Minimum senken",
+                title = "Adaptive Helligkeit",
+                subtitle = "Steuert Uhr & Display über den Lichtsensor (OLED-schonend)",
                 checked = config.dimOledScreen,
                 tag = "toggle_dim_oled",
                 onCheckedChange = onToggleDimOled
             )
+            HorizontalDivider(thickness = 0.5.dp, color = SlockColors.HairlineBorder)
             SettingToggleRow(
                 title = "Pixel-Uhr anzeigen",
                 subtitle = "Zweizeilige Uhr mit Burn-In-Schutz auf Schwarz",
@@ -530,6 +512,7 @@ private fun SettingsGroupCard(
                 tag = "toggle_show_clock",
                 onCheckedChange = onToggleShowClock
             )
+            HorizontalDivider(thickness = 0.5.dp, color = SlockColors.HairlineBorder)
             SettingToggleRow(
                 title = "Haptisches Feedback",
                 subtitle = "Dezente Impulse beim Entsperren",
@@ -537,6 +520,133 @@ private fun SettingsGroupCard(
                 tag = "toggle_haptics",
                 onCheckedChange = onToggleHaptics
             )
+        }
+    }
+}
+
+@Composable
+private fun LiveModulesCard(
+    enableElRhinoTimer: Boolean,
+    enableYouTubeAdSkip: Boolean,
+    hasNotificationListenerAccess: Boolean,
+    hasYouTubeSkipAccess: Boolean,
+    onToggleElRhinoTimer: (Boolean) -> Unit,
+    onToggleYouTubeAdSkip: (Boolean) -> Unit,
+    onRequestNotificationListenerAccess: () -> Unit,
+    onRequestYouTubeSkipAccess: () -> Unit
+) {
+    Surface(
+        color = SlockColors.SurfaceCard,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, SlockColors.HairlineBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
+            LiveModuleRow(
+                title = "El Rhino Satzpause",
+                subtitle = "Zeigt den Live-Countdown oben auf dem Sperrbildschirm",
+                checked = enableElRhinoTimer,
+                permissionGranted = hasNotificationListenerAccess,
+                tag = "live_module_el_rhino",
+                onCheckedChange = onToggleElRhinoTimer,
+                onGrantClick = onRequestNotificationListenerAccess
+            )
+            HorizontalDivider(thickness = 0.5.dp, color = SlockColors.HairlineBorder)
+            LiveModuleRow(
+                title = "YouTube-Werbung überspringen",
+                subtitle = "Zeigt unten eine Pill, nur solange Werbung überspringbar ist",
+                checked = enableYouTubeAdSkip,
+                permissionGranted = hasYouTubeSkipAccess,
+                tag = "live_module_youtube_skip",
+                onCheckedChange = onToggleYouTubeAdSkip,
+                onGrantClick = onRequestYouTubeSkipAccess
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiveModuleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    permissionGranted: Boolean,
+    tag: String,
+    onCheckedChange: (Boolean) -> Unit,
+    onGrantClick: () -> Unit
+) {
+    Column(modifier = Modifier.padding(vertical = 10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    text = title,
+                    color = SlockColors.TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = subtitle,
+                    color = SlockColors.TextSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp
+                )
+            }
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = SlockColors.ObsidianBg,
+                    checkedTrackColor = SlockColors.AccentCyan,
+                    uncheckedThumbColor = SlockColors.TextSecondary,
+                    uncheckedTrackColor = SlockColors.SurfaceElevated,
+                    uncheckedBorderColor = SlockColors.HairlineBorder
+                ),
+                modifier = Modifier
+                    .testTag("${tag}_toggle")
+                    .semantics { contentDescription = title }
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = if (permissionGranted) {
+                    SlockColors.SuccessMint.copy(alpha = 0.14f)
+                } else {
+                    SlockColors.AccentCyan.copy(alpha = 0.14f)
+                },
+                shape = RoundedCornerShape(999.dp)
+            ) {
+                Text(
+                    text = if (permissionGranted) "Bereit" else "Freigabe nötig",
+                    color = if (permissionGranted) SlockColors.SuccessMint else SlockColors.AccentCyan,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                )
+            }
+            if (!permissionGranted) {
+                TextButton(
+                    onClick = onGrantClick,
+                    modifier = Modifier
+                        .testTag("${tag}_grant_button")
+                        .semantics { contentDescription = "$title freigeben" }
+                ) {
+                    Text(
+                        text = "Freigeben",
+                        color = SlockColors.AccentCyan,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
     }
 }

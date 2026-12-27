@@ -24,15 +24,25 @@ import com.jonyprog.slock.R
 import com.jonyprog.slock.domain.OverlayServiceState
 import com.jonyprog.slock.domain.SlockConfig
 import com.jonyprog.slock.domain.SlockPreferencesRepository
+import com.jonyprog.slock.integration.LiveModulesBridge
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /**
- * Lean ForegroundService hosting either the draggable floating bubble
- * or the pure-black OLED touch-blocking overlay View.
+ * Lean ForegroundService hosting either the floating Eclipse Orb
+ * or the adaptive pure-black OLED touch-blocking overlay View.
  */
 class OverlayService : Service() {
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var liveModulesJob: Job? = null
 
     private lateinit var windowManager: WindowManager
     private lateinit var prefsRepo: SlockPreferencesRepository
@@ -40,6 +50,7 @@ class OverlayService : Service() {
 
     private var bubbleController: FloatingBubbleController? = null
     private var lockView: BlackLockOverlayView? = null
+    private var lockLayoutParams: WindowManager.LayoutParams? = null
     private var currentState: OverlayServiceState = OverlayServiceState.STOPPED
 
     override fun onCreate() {
@@ -93,6 +104,7 @@ class OverlayService : Service() {
     override fun onDestroy() {
         detachLockOverlay()
         detachBubble()
+        serviceScope.cancel()
         currentState = OverlayServiceState.STOPPED
         _serviceState.value = OverlayServiceState.STOPPED
         super.onDestroy()
@@ -151,6 +163,15 @@ class OverlayService : Service() {
             context = this,
             config = config,
             practiceMode = false,
+            onSkipYouTubeAd = { LiveModulesBridge.requestSkipYouTubeAd() },
+            onAdaptiveBrightnessChanged = { brightness ->
+                val activeView = lockView
+                val activeParams = lockLayoutParams
+                if (activeView != null && activeParams != null) {
+                    activeParams.screenBrightness = brightness
+                    runCatching { windowManager.updateViewLayout(activeView, activeParams) }
+                }
+            },
             onUnlocked = {
                 promoteToForeground(buildNotification(OverlayServiceState.FLOATING_BUBBLE))
                 showFloatingBubble()
@@ -173,9 +194,7 @@ class OverlayService : Service() {
             PixelFormat.OPAQUE
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            if (config.dimOledScreen) {
-                screenBrightness = 0.01f
-            }
+            screenBrightness = if (config.dimOledScreen) 0.28f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -186,10 +205,28 @@ class OverlayService : Service() {
             windowManager.addView(view, params)
             applyImmersiveMode(view)
             lockView = view
+            lockLayoutParams = params
+            startObservingLiveModules(view)
             currentState = OverlayServiceState.BLACK_LOCK
             _serviceState.value = OverlayServiceState.BLACK_LOCK
         }.onFailure {
             showFloatingBubble()
+        }
+    }
+
+    private fun startObservingLiveModules(target: BlackLockOverlayView) {
+        liveModulesJob?.cancel()
+        liveModulesJob = serviceScope.launch {
+            launch {
+                LiveModulesBridge.restTimerState.collect { snap ->
+                    target.updateRestTimer(snap)
+                }
+            }
+            launch {
+                LiveModulesBridge.youTubeAdState.collect { status ->
+                    target.updateYouTubeAdState(status)
+                }
+            }
         }
     }
 
@@ -215,12 +252,13 @@ class OverlayService : Service() {
     }
 
     private fun detachLockOverlay() {
+        liveModulesJob?.cancel()
+        liveModulesJob = null
         val view = lockView
         lockView = null
+        lockLayoutParams = null
         if (view != null) {
-            runCatching {
-                windowManager.removeView(view)
-            }
+            runCatching { windowManager.removeView(view) }
         }
     }
 
@@ -292,11 +330,11 @@ class OverlayService : Service() {
         val statusText = if (state == OverlayServiceState.BLACK_LOCK) {
             "Bildschirm ist gesperrt"
         } else {
-            "Schwebendes Symbol bereit"
+            "Eclipse Orb bereit"
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_slock_key)
+            .setSmallIcon(R.drawable.ic_eclipse_keyhole)
             .setContentTitle("sLock aktiv")
             .setContentText(statusText)
             .setOngoing(true)

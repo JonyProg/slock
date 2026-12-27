@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">sLock</string>
+    <string name="youtube_skip_service_description">Erkennt überspringbare YouTube-Werbung und klickt den Überspringen-Button nur auf deinen Tipp im sLock-Sperrbildschirm. Kein Zugriff auf andere Apps oder das Internet.</string>
 </resources>

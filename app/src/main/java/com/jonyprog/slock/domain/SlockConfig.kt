@@ -6,6 +6,8 @@ data class SlockConfig(
     val dimOledScreen: Boolean = true,
     val showClock: Boolean = true,
     val hapticFeedback: Boolean = true,
+    val enableElRhinoTimer: Boolean = true,
+    val enableYouTubeAdSkip: Boolean = true,
     val bubbleXFraction: Float = 0.88f,
     val bubbleYFraction: Float = 0.42f,
     val hasCompletedOnboarding: Boolean = false
