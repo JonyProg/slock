@@ -1,0 +1,32 @@
+appId: com.jonyprog.slock
+tags:
+  - overlay
+  - unlock
+  - regression
+---
+# ==============================================================================
+# L1 User Flow: Unlock Gestures Configuration & Practice Mode
+# Schaltet alle 3 Entsperr-Modi durch und öffnet jeweils den interaktiven
+# Übungsmodus (BlackLockOverlayView).
+# ==============================================================================
+
+- launchApp:
+    clearState: true
+
+- tapOn: "Eclipse-Drehrad"
+- tapOn: "Entsperren üben"
+- assertVisible: "Übungsmodus · Eclipse-Drehrad"
+- takeScreenshot: test_specs/3_temp/screenshots/iflow_unlock_gestures/01_practice_eclipse.png
+- tapOn: "Zurück"
+
+- tapOn: "Takt-Schlüssel"
+- tapOn: "Entsperren üben"
+- assertVisible: "Übungsmodus · Takt-Schlüssel"
+- takeScreenshot: test_specs/3_temp/screenshots/iflow_unlock_gestures/02_practice_rhythm.png
+- tapOn: "Zurück"
+
+- tapOn: "Stunden-Brücke"
+- tapOn: "Entsperren üben"
+- assertVisible: "Übungsmodus · Stunden-Brücke"
+- takeScreenshot: test_specs/3_temp/screenshots/iflow_unlock_gestures/03_practice_hold_bridge.png
+- tapOn: "Zurück"

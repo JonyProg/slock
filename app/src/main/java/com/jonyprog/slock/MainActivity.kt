@@ -1,87 +1,141 @@
 package com.jonyprog.slock
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
-import com.jonyprog.slock.domain.LockSessionState
+import androidx.core.content.ContextCompat
+import com.jonyprog.slock.domain.SlockConfig
+import com.jonyprog.slock.domain.SlockPreferencesRepository
+import com.jonyprog.slock.overlay.OverlayService
+import com.jonyprog.slock.ui.SlockSetupScreen
+import com.jonyprog.slock.ui.SlockTheme
 
 class MainActivity : ComponentActivity() {
+
+    private lateinit var prefsRepo: SlockPreferencesRepository
+    private var configState by mutableStateOf(SlockConfig())
+    private var hasOverlayPermission by mutableStateOf(false)
+    private var showPracticeModal by mutableStateOf(false)
+    private var waitingForOverlayPermissionResult = false
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        // Notification permission is optional; overlay works regardless.
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        prefsRepo = SlockPreferencesRepository(this)
+        configState = prefsRepo.load()
+        hasOverlayPermission = Settings.canDrawOverlays(this)
+
+        val openedSettingsExplicitly = intent?.getBooleanExtra(OverlayService.EXTRA_OPEN_SETTINGS, false) == true
+
+        // Direct launch behavior: once overlay permission & setup exist, immediately show
+        // the draggable floating bubble and close the launcher window seamlessly.
+        if (!openedSettingsExplicitly && hasOverlayPermission && configState.hasCompletedOnboarding) {
+            OverlayService.startBubble(this)
+            finish()
+            return
+        }
+
+        requestNotificationPermissionIfNeeded()
+
         setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    SLockPlaceholderScreen()
-                }
+            val overlayState by OverlayService.serviceState.collectAsState()
+            SlockTheme {
+                SlockSetupScreen(
+                    config = configState,
+                    hasOverlayPermission = hasOverlayPermission,
+                    overlayState = overlayState,
+                    showPracticeModal = showPracticeModal,
+                    onRequestOverlayPermission = ::openOverlayPermissionSettings,
+                    onStartBubble = ::startFloatingBubbleAndExit,
+                    onStopOverlay = { OverlayService.stopOverlay(this) },
+                    onSelectUnlockMode = { mode ->
+                        updateConfig(configState.copy(unlockMode = mode))
+                    },
+                    onToggleDimOled = { enabled ->
+                        updateConfig(configState.copy(dimOledScreen = enabled))
+                    },
+                    onToggleShowClock = { enabled ->
+                        updateConfig(configState.copy(showClock = enabled))
+                    },
+                    onToggleHaptics = { enabled ->
+                        updateConfig(configState.copy(hapticFeedback = enabled))
+                    },
+                    onOpenPractice = { showPracticeModal = true },
+                    onClosePractice = { showPracticeModal = false }
+                )
             }
         }
     }
-}
 
-@Composable
-private fun SLockPlaceholderScreen() {
-    var sessionState by remember { mutableStateOf(LockSessionState()) }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        hasOverlayPermission = Settings.canDrawOverlays(this)
+    }
 
-    val statusText = if (sessionState.isLocked) "Gesperrt (Vorschau)" else "Bereit"
-    val buttonText = if (sessionState.isLocked) "Entsperren" else "Sperrmodus testen"
+    override fun onResume() {
+        super.onResume()
+        val grantedNow = Settings.canDrawOverlays(this)
+        hasOverlayPermission = grantedNow
+        if (waitingForOverlayPermissionResult && grantedNow) {
+            waitingForOverlayPermissionResult = false
+            updateConfig(configState.copy(hasCompletedOnboarding = true))
+        }
+    }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = "sLock",
-            style = MaterialTheme.typography.headlineLarge,
-            modifier = Modifier
-                .testTag("app_title")
-                .semantics { contentDescription = "sLock" }
+    private fun updateConfig(updated: SlockConfig) {
+        configState = updated
+        prefsRepo.save(updated)
+        OverlayService.reloadConfig(this)
+    }
+
+    private fun startFloatingBubbleAndExit() {
+        if (!Settings.canDrawOverlays(this)) {
+            openOverlayPermissionSettings()
+            return
+        }
+        updateConfig(configState.copy(hasCompletedOnboarding = true))
+        OverlayService.startBubble(this)
+        finish()
+    }
+
+    private fun openOverlayPermissionSettings() {
+        waitingForOverlayPermissionResult = true
+        val intent = Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:$packageName")
         )
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = statusText,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier
-                .testTag("lock_status")
-                .semantics { contentDescription = "Status: $statusText" }
-        )
-        Spacer(modifier = Modifier.height(24.dp))
-        Button(
-            onClick = {
-                sessionState = if (sessionState.isLocked) {
-                    sessionState.unlock()
-                } else {
-                    sessionState.lock(System.currentTimeMillis())
-                }
-            },
-            modifier = Modifier
-                .testTag("toggle_lock_button")
-                .semantics { contentDescription = buttonText }
-        ) {
-            Text(text = buttonText)
+        runCatching { startActivity(intent) }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
     }
 }

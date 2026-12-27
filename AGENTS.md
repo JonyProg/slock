@@ -119,11 +119,11 @@ python test_specs/2_test_runner/golden_screenshot_test/copy_golden_screenshots.p
 
 ---
 
-## 3. UI/UX Design System Standards (sLock-eigen – folgt separat)
+## 3. UI/UX Design System Standards (sLock-eigen)
 
-> [!NOTE]
-> **Keine Übernahme von Estilo/Loro Design-Guidelines!**
-> sLock erhält eigene Design-Instructions (z. B. OLED-schwarzes Sperr-Design, Einhand-Bedienung im Fitnessstudio, minimalistische Konfigurations-UI). Bis diese Richtlinien explizit definiert und hier / in `.agents/skills/slock-ui-design-system/` verankert sind, dürfen keine fremden Farb- oder Komponenten-Vorgaben angenommen werden.
+- Verbindliche Design-Sprache: **OLED Obsidian** — definiert in [.agents/rules/dev/SLOCK_UI_DESIGN_SYSTEM.md](./.agents/rules/dev/SLOCK_UI_DESIGN_SYSTEM.md).
+- Keine Übernahme von Estilo/Loro Light-Mode-Guidelines.
+- Launcher-Icons werden deterministisch über `scripts/generate_app_icons.py` generiert.
 
 ---
 

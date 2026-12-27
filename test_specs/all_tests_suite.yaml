@@ -5,3 +5,4 @@ appId: com.jonyprog.slock
 # Führt alle aktiven Screen-Suites / iFlows der Anwendung aus
 # ==============================================================================
 - runFlow: 1_Main/iflow_smoke_app_launch/smoke_app_launch.yaml
+- runFlow: 1_Overlay/iflow_unlock_gestures/unlock_gestures.yaml

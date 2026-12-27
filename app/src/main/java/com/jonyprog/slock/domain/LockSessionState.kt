@@ -5,6 +5,12 @@ enum class LockPhase {
     LOCKED
 }
 
+enum class OverlayServiceState {
+    STOPPED,
+    FLOATING_BUBBLE,
+    BLACK_LOCK
+}
+
 data class LockSessionState(
     val phase: LockPhase = LockPhase.IDLE,
     val lockedAtEpochMillis: Long? = null

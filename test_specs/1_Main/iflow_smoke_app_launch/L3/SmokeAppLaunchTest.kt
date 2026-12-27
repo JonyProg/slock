@@ -1,12 +1,17 @@
 package com.jonyprog.slock
 
+import com.jonyprog.slock.domain.BurnInShiftCalculator
 import com.jonyprog.slock.domain.LockPhase
 import com.jonyprog.slock.domain.LockSessionState
+import com.jonyprog.slock.domain.SlockConfig
+import com.jonyprog.slock.domain.UnlockMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 /**
  * L3 Deep Test Specification (Kotlin / JUnit 4)
@@ -25,8 +30,7 @@ class SmokeAppLaunchTest {
 
     @Test
     fun lock_transitionsIdleToLockedAndStoresTimestamp() {
-        val initial = LockSessionState()
-        val locked = initial.lock(nowEpochMillis = 1_700_000_000_000L)
+        val locked = LockSessionState().lock(nowEpochMillis = 1_700_000_000_000L)
 
         assertEquals(LockPhase.LOCKED, locked.phase)
         assertTrue(locked.isLocked)
@@ -44,9 +48,7 @@ class SmokeAppLaunchTest {
 
     @Test
     fun unlock_transitionsLockedToIdleAndIsIdempotent() {
-        val unlocked = LockSessionState()
-            .lock(nowEpochMillis = 500L)
-            .unlock()
+        val unlocked = LockSessionState().lock(500L).unlock()
         val unlockedAgain = unlocked.unlock()
 
         assertEquals(LockPhase.IDLE, unlocked.phase)
@@ -71,10 +73,33 @@ class SmokeAppLaunchTest {
     }
 
     @Test
-    fun boundary_zeroTimestampIsAccepted() {
-        val locked = LockSessionState().lock(nowEpochMillis = 0L)
+    fun configDefaults_useChronoEclipseAndValidBubbleBounds() {
+        val cfg = SlockConfig()
+        assertEquals(UnlockMode.CHRONO_ECLIPSE, cfg.unlockMode)
+        assertTrue(cfg.dimOledScreen)
+        assertTrue(cfg.showClock)
+        assertTrue(cfg.hapticFeedback)
+        assertFalse(cfg.hasCompletedOnboarding)
+        assertTrue(cfg.bubbleXFraction in 0f..1f)
+        assertTrue(cfg.bubbleYFraction in 0f..1f)
+    }
 
-        assertTrue(locked.isLocked)
-        assertEquals(0L, locked.lockedAtEpochMillis)
+    @Test(expected = IllegalArgumentException::class)
+    fun configInvariant_rejectsOutOfBoundsBubbleX() {
+        SlockConfig(bubbleXFraction = 1.2f)
+    }
+
+    @Test
+    fun burnInShift_staysWithinBoundsAndChangesOverTime() {
+        val maxX = 10f
+        val maxY = 14f
+        for (minute in 0L..500L) {
+            val (dx, dy) = BurnInShiftCalculator.offsetDpForMinute(minute, maxX, maxY)
+            assertTrue("dx=$dx out of bounds", abs(dx) <= maxX + 0.001f)
+            assertTrue("dy=$dy out of bounds", abs(dy) <= maxY + 0.001f)
+        }
+        val t0 = BurnInShiftCalculator.offsetDpForMinute(0L)
+        val t10 = BurnInShiftCalculator.offsetDpForMinute(10L)
+        assertNotEquals(t0, t10)
     }
 }

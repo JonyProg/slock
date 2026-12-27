@@ -4,25 +4,36 @@ tags:
   - regression
 ---
 # ==============================================================================
-# L1 User Flow: Smoke App Launch (sLock)
-# Prüft den App-Start, den Ausgangszustand "Bereit" sowie das Umschalten
-# des Platzhalter-Sperrzustands und nimmt Screenshots jedes Zustands auf.
+# L1 User Flow: Smoke App Launch (sLock Setup & Onboarding)
+# Prüft den App-Start ohne Overlay-Berechtigung (Onboarding/Konfiguration),
+# alle 3 Entsperr-Modi, Toggles sowie den Übungsmodus inkl. Screenshots.
 # ==============================================================================
 
 - launchApp:
     clearState: true
 
 - assertVisible: "sLock"
-- assertVisible: "Bereit"
-- assertVisible: "Sperrmodus testen"
-- takeScreenshot: test_specs/3_temp/screenshots/iflow_smoke_app_launch/01_main_screen.png
+- assertVisible: "Berechtigung erforderlich"
+- assertVisible: "Eclipse-Drehrad"
+- assertVisible: "Takt-Schlüssel"
+- assertVisible: "Stunden-Brücke"
+- takeScreenshot: test_specs/3_temp/screenshots/iflow_smoke_app_launch/01_setup_screen.png
 
-- tapOn: "Sperrmodus testen"
-- assertVisible: "Gesperrt (Vorschau)"
-- assertVisible: "Entsperren"
-- takeScreenshot: test_specs/3_temp/screenshots/iflow_smoke_app_launch/02_locked_preview.png
+- tapOn: "Takt-Schlüssel"
+- assertVisible: "Aktiv"
+- takeScreenshot: test_specs/3_temp/screenshots/iflow_smoke_app_launch/02_rhythm_selected.png
 
-- tapOn: "Entsperren"
-- assertVisible: "Bereit"
-- assertVisible: "Sperrmodus testen"
-- takeScreenshot: test_specs/3_temp/screenshots/iflow_smoke_app_launch/03_unlocked_again.png
+- scrollUntilVisible:
+    element: "Notfall-Entsperrung:.*"
+    direction: DOWN
+- assertVisible: "OLED-Dimmung"
+- assertVisible: "Pixel-Uhr anzeigen"
+- assertVisible: "Haptisches Feedback"
+- takeScreenshot: test_specs/3_temp/screenshots/iflow_smoke_app_launch/03_settings_scrolled.png
+
+- tapOn: "Entsperren üben"
+- assertVisible: "Übungsmodus · Takt-Schlüssel"
+- takeScreenshot: test_specs/3_temp/screenshots/iflow_smoke_app_launch/04_practice_modal.png
+
+- tapOn: "Zurück"
+- assertVisible: "sLock"
